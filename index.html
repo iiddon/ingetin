@@ -714,7 +714,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 
 <script type="module">
 /* ============ helpers ============ */
-const APP_VERSION = '4.4 (29 Nov 2026)';
+const APP_VERSION = '4.5 (29 Nov 2026)';
 const $ = (s, r = document) => r.querySelector(s);
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = (n) => String(n).padStart(2, '0');
@@ -1092,6 +1092,23 @@ function pendingItems() {
   return out.sort((a, b) => a.due.localeCompare(b.due)).slice(0, 40);
 }
 const IS_SAMSUNG = /SamsungBrowser/i.test(navigator.userAgent);
+// ---------- Aplikasi Android Ingetin (WebView + FCM): jembatan ke fitur HP ----------
+const NATIVE = window.IngetinAndroid || null;
+if (NATIVE) {
+  const cbs = (window.__ingetinCb = window.__ingetinCb || {}); let cbN = 0;
+  window.nativeCall = (fn) => new Promise((res) => { const id = 'c' + ++cbN; const t = setTimeout(() => { delete cbs[id]; res(''); }, 20000); cbs[id] = (v) => { clearTimeout(t); delete cbs[id]; res(v); }; NATIVE[fn](id); });
+  window.Notification = class { constructor(title, o = {}) { NATIVE.notify(String(title), String(o.body || ''), String(o.tag || ''), String((o.data && o.data.ev) || ''), String((o.data && o.data.view) || '')); } static get permission() { return NATIVE.permission(); } static requestPermission(cb) { const p = window.nativeCall('requestPermission'); if (cb) p.then(cb); return p; } };
+  navigator.share = (d) => { NATIVE.share(String(d.title || ''), [d.text, d.url].filter(Boolean).join('\n')); return Promise.resolve(); };
+  try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { NATIVE.copy(String(t)); return Promise.resolve(); } }, configurable: true }); } catch {}
+}
+// simpan file (cadangan / .ics): di aplikasi Android lewat jembatan, di browser lewat unduhan biasa
+async function saveBlob(blob, name, open) {
+  if (NATIVE) {
+    const b64 = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.readAsDataURL(blob); });
+    NATIVE.saveFile(name, blob.type || 'application/octet-stream', b64, open ? 'open' : 'save'); return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 const chromeUrl = () => `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome')};end`;
 const samsungTip = (compact) => IS_SAMSUNG ? `<div class="sstip"><div class="sstip-h">${ic('bell', 18)}<b>Pakai Chrome untuk notifikasi</b></div>
   <p>Kamu sedang membuka Ingetin di <b>Samsung Internet</b>. Ingetin yang dipasang lewat Samsung Internet sering tidak bisa memunculkan notifikasi. Supaya pengingat lancar, buka dan pasang Ingetin lewat <b>Chrome</b>${compact ? '' : ' (menu ⋮ › <b>Tambahkan ke layar utama</b> / <b>Instal aplikasi</b>), lalu hapus versi Samsung Internet dari Layar Utama'}.</p>
@@ -1138,6 +1155,7 @@ function applyTheme(k) {
   if (dark) { r.setProperty('--p-d', t.r); r.setProperty('--p-l', `rgba(${rgb},.22)`); r.setProperty('--p-m', `rgba(${rgb},.45)`); r.setProperty('--p-r', t.r); }
   else { r.setProperty('--p-d', t.d); r.setProperty('--p-l', t.l); r.setProperty('--p-m', t.m); r.setProperty('--p-r', t.r); }
   const mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.setAttribute('content', t.p);
+  if (window.IngetinAndroid) try { IngetinAndroid.setBars(dark ? '#0F1115' : t.bg || '#F5F6FA', dark); } catch {}
 }
 applyTheme();
 darkMQ.addEventListener && darkMQ.addEventListener('change', () => { if (lsGet('ingetin:mode', 'light') === 'auto') { applyTheme(); render(); } });
@@ -1167,6 +1185,11 @@ const absUrl = (p) => new URL(p, location.href).href;
 async function showNote(title, opts) {
   const o = { icon: absUrl('icon-192.png'), badge: absUrl('favicon-32.png'), vibrate: [120, 60, 120], renotify: true, ...opts };
   if (o.tag) o.tag = String(o.tag);
+  if (NATIVE) {
+    if (NATIVE.permission() !== 'granted') return { ok: false, err: 'Izin notifikasi untuk Ingetin belum diberikan' };
+    NATIVE.notify(String(title), String(o.body || ''), String(o.tag || ''), String((o.data && o.data.ev) || ''), String((o.data && o.data.view) || ''));
+    return { ok: true, via: 'native', listed: true };
+  }
   let lastErr = '';
   if ('serviceWorker' in navigator) {
     try {
@@ -1189,7 +1212,13 @@ async function testNotif() {
 }
 /* ---- notifikasi dari server (Web Push) ---- */
 const PUSHK = 'ingetin:push', FILES = {};
-const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushOk = () => !!NATIVE || ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+async function nativeToken() {
+  const tok = await window.nativeCall('getToken');
+  if (!tok || tok.startsWith('ERR')) throw new Error('Kode notifikasi HP belum siap' + (tok ? ' (' + tok.slice(4) + ')' : '') + '. Pastikan internet aktif, lalu coba lagi.');
+  return tok;
+}
+const nativeSub = (tok) => ({ endpoint: 'fcm:' + tok, toJSON: () => ({ fcm: tok }) });
 const pushOn = () => S.mode === 'cloud' && !!lsGet(PUSHK, '');
 const fnUrl = () => cfg().supabaseUrl.replace(/\/+$/, '') + '/functions/v1/push';
 const b64u = (s) => { const b = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
@@ -1214,6 +1243,12 @@ async function saveSub(sub) {
   if (error) throw new Error(/save_push_sub|schema cache|does not exist/i.test(error.message) ? 'SQL' : error.message);
 }
 async function pushEnable() {
+  if (NATIVE) {
+    if (NATIVE.permission() !== 'granted') throw new Error('PERM');
+    const sub = nativeSub(await nativeToken());
+    await saveSub(sub); lsSet(PUSHK, sub.endpoint); await syncFriendRem();
+    await fnCall('POST', { test: true, endpoint: sub.endpoint }); return;
+  }
   if (!pushOk()) throw new Error('Browser ini belum mendukung notifikasi dari server. Coba pakai Chrome.');
   if (Notification.permission !== 'granted') throw new Error('PERM');
   let key; try { key = (await fnCall('GET')).publicKey; } catch { throw new Error('SERVER'); }
@@ -1229,12 +1264,13 @@ async function pushEnable() {
 }
 async function pushDisable() {
   const ep = lsGet(PUSHK, ''); lsSet(PUSHK, '');
-  try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch {}
+  if (!NATIVE) try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch {}
   if (ep && S.sb) { try { await S.sb.rpc('delete_push_sub', { p_endpoint: ep }); } catch {} }
 }
 // dipanggil saat aplikasi dibuka: pastikan langganan perangkat ini masih ada
 async function pushRefresh() {
   if (!pushOn() || !pushOk()) return;
+  if (NATIVE) { try { const sub = nativeSub(await nativeToken()); await saveSub(sub); if (sub.endpoint !== lsGet(PUSHK, '')) { const old = lsGet(PUSHK, ''); lsSet(PUSHK, sub.endpoint); if (old) S.sb.rpc('delete_push_sub', { p_endpoint: old }).then(() => {}, () => {}); } syncFriendRem(); } catch {} return; }
   try {
     const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
     if (!sub) { lsSet(PUSHK, ''); render(); return; }
@@ -1390,8 +1426,10 @@ function downloadIcs(inst) {
   }
   L.push('END:VEVENT', 'END:VCALENDAR');
   const blob = new Blob([L.join('\r\n')], { type: 'text/calendar' });
+  const icsName = (e.title || 'acara').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) + '.ics';
+  if (NATIVE) { saveBlob(blob, icsName, true); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = (e.title || 'acara').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) + '.ics';
+  a.download = icsName;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
@@ -2607,6 +2645,11 @@ const SHEETS = {
     }
     else if (st === 'unsupported') body = hero(ic('bell', 40, 1.8), '#F1F3F7', '#3D4452', 'Belum didukung', 'Browser ini belum mendukung notifikasi web. Di iPad/iPhone: buka di Safari › Bagikan › <b>Tambah ke Layar Utama</b>, lalu buka Ingetin dari ikonnya.') +
       `<button type="button" class="btn pri block" data-act="closeSheet">Mengerti</button>`;
+    else if (NATIVE) {
+      body = hero(ic('bell', 40, 1.8), '#FEF3C7', '#92400E', st === 'blocked' ? 'Notifikasi diblokir' : 'Izin belum diberikan', 'Izinkan notifikasi untuk aplikasi Ingetin di pengaturan HP. Cukup sekali.') +
+        `<div class="row2"><button type="button" class="btn" data-act="closeSheet">Tutup</button><button type="button" class="btn pri" data-act="nativeSettings">Buka pengaturan</button></div>
+         <button type="button" class="btn ghost" data-act="notifRecheck">Sudah, cek lagi</button>`;
+    }
     else {
       const blocked = st === 'blocked';
       const samsung = /SamsungBrowser/i.test(navigator.userAgent);
@@ -3006,6 +3049,7 @@ const A = {
     render();
     if (res === 'granted') { testNotif(); notifyDue(); }
   },
+  nativeSettings() { if (NATIVE) NATIVE.openNotificationSettings(); },
   notifRecheck() { if (Notification.permission === 'granted') { S.sheet.st = 'ok'; render(); testNotif(); } else toast('Notifikasi masih belum diizinkan'); },
   testNotif() { testNotif(); },
   notifYes() { closeSheet(); toast('Mantap! Notifikasi berfungsi'); },
@@ -3018,6 +3062,7 @@ const A = {
     if (notesLocked()) { toast('Buka kunci catatan dulu untuk ekspor cadangan'); A.unlock(); return; }
     const { people, events, notes } = S.data;
     const blob = new Blob([JSON.stringify({ app: 'ingetin', v: 1, at: new Date().toISOString(), people, events: events.filter(isMine), notes }, null, 2)], { type: 'application/json' });
+    if (NATIVE) { saveBlob(blob, 'ingetin-cadangan-' + todayS() + '.json', false); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ingetin-cadangan-' + todayS() + '.json'; document.body.appendChild(a); a.click(); a.remove();
   }
 };
@@ -3445,6 +3490,12 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.addEventListener('message', (m) => { const id = m.data && m.data.openEv; if (id && getEv(id)) openSheet('event', { id }); if (m.data && m.data.openView && VIEWS[m.data.openView]) { navPush(); S.view = m.data.openView; render(); } });
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded && !S.sheet) { reloaded = true; location.reload(); } });
 }
+// dibuka dari notifikasi aplikasi Android
+window.__ingetinOpen = (d, n = 0) => {
+  d = d || {};
+  if (d.ev) { if (getEv(d.ev)) { openSheet('event', { id: d.ev }); return; } if (n < 8) { setTimeout(() => window.__ingetinOpen(d, n + 1), 700); return; } }
+  if (d.view && VIEWS[d.view]) { navPush(); S.view = d.view; render(); }
+};
 boot();
 </script>
 </body>

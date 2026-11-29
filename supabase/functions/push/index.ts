@@ -4,6 +4,8 @@
 // - POST {test, endpoint} -> kirim notifikasi uji ke perangkat itu
 // - POST {run}     -> cek pengingat yang jatuh tempo & kirim (dipanggil Cron tiap menit)
 // Kunci VAPID dibuat otomatis sekali dan disimpan di tabel push_vapid (hanya bisa dibaca server).
+// Aplikasi Android (tanpa Chrome) memakai Firebase Cloud Messaging: endpoint-nya "fcm:<token>",
+// dan butuh secret FCM_SERVICE_ACCOUNT (isi file kunci akun layanan Firebase).
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -130,9 +132,42 @@ export function briefFor(uid: string, b: Brief | null, events: Ev[], tasks: Task
   return { key: 'brief|' + today, title: n ? `Selamat pagi! ${n} hal hari ini` : 'Selamat pagi! Hari ini kosong', body: lines.join('\n') || 'Tidak ada acara hari ini. Nikmati harimu!', view: 'kalender' };
 }
 
+/* ---------- FCM (aplikasi Android Ingetin tanpa Chrome) ---------- */
+let FCM: { token: string; exp: number; project: string } | null = null;
+const b64url = (b: Uint8Array | string) => btoa(typeof b === 'string' ? unescape(encodeURIComponent(b)) : String.fromCharCode(...b)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+async function fcmAuth() {
+  if (FCM && FCM.exp > Date.now() + 60_000) return FCM;
+  const raw = Deno.env.get('FCM_SERVICE_ACCOUNT');
+  if (!raw) throw new Error('Secret FCM_SERVICE_ACCOUNT belum diisi di Supabase (Edge Functions › Secrets)');
+  const sa = JSON.parse(raw);
+  const now = Math.floor(Date.now() / 1000), aud = sa.token_uri || 'https://oauth2.googleapis.com/token';
+  const unsigned = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64url(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud, iat: now, exp: now + 3600 }));
+  const der = Uint8Array.from(atob(String(sa.private_key).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned)));
+  const r = await fetch(aud, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + unsigned + '.' + b64url(sig) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.access_token) throw new Error('Login FCM gagal: ' + (j.error_description || j.error || r.status));
+  FCM = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000, project: sa.project_id };
+  return FCM;
+}
+async function sendFcm(s: Sub, payload: Record<string, unknown>) {
+  const a = await fcmAuth();
+  const data: Record<string, string> = {};
+  for (const [k, v] of Object.entries(payload)) if (v !== undefined && v !== null) data[k] = String(v);
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + a.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: { token: s.endpoint.slice(4), data, android: { priority: 'HIGH', ttl: '3600s' } } }),
+  });
+  if (res.status === 404 || (res.status === 400 && /UNREGISTERED|not a valid FCM registration token/.test(await res.clone().text()))) await sb.from('push_subs').delete().eq('endpoint', s.endpoint); // token kedaluwarsa / aplikasi dihapus
+  await res.body?.cancel();
+  return res.status;
+}
+
 /* ---------- kirim ---------- */
 type Sub = { endpoint: string; user_id: string; sub: webpush.PushSubscription; tz_min: number };
 async function send(s: Sub, payload: Record<string, unknown>) {
+  if (s.endpoint.startsWith('fcm:')) return sendFcm(s, payload);
   const v = await vapid();
   const r = webpush.generateRequestDetails(s.sub, JSON.stringify(payload), { vapidDetails: { subject: SUBJECT, publicKey: v.public_key, privateKey: v.private_key }, TTL: 3600, urgency: 'high' });
   const res = await fetch(r.endpoint, { method: r.method, headers: r.headers as Record<string, string>, body: new Uint8Array(r.body as unknown as ArrayBuffer) });

@@ -86,3 +86,11 @@ SQL Editor › New query › tempel isi `supabase-update-v4.2.sql` › Run, lalu
 ## Update v4.3: checklist tugas & persiapan bisa dicentang teman
 
 SQL Editor › New query › tempel isi `supabase-update-v4.3.sql` › Run. Fungsi `push` tidak perlu diubah.
+
+## Update v4.5: aplikasi Android tanpa Chrome (Firebase Cloud Messaging)
+
+Hanya perlu kalau memakai APK Ingetin versi 2 (WebView). Versi web/PWA tetap memakai Web Push seperti biasa.
+
+1. Firebase Console › Project settings › Service accounts › **Generate new private key**.
+2. Supabase › Edge Functions › **Secrets** › tambah `FCM_SERVICE_ACCOUNT` berisi seluruh isi file JSON tadi. Jangan simpan file ini di repo.
+3. Deploy ulang fungsi `push` dengan isi `supabase/functions/push/index.ts` terbaru.
