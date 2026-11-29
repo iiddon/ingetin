@@ -281,6 +281,30 @@ main{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscro
 .tk-cl-add .inp{flex:1;min-width:0}
 .tk-cl-ro{font-size:12px;color:var(--mu)}
 .tk-meta>span.tk-cl-ok{color:#15803D}
+.aku{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:20px;background:var(--card);border:1.5px solid var(--p);box-shadow:0 6px 18px color-mix(in srgb,var(--p) 12%,transparent)}
+.aku-top{display:flex;align-items:center;gap:12px;width:100%;padding:0;border:0;background:none;font:inherit;color:var(--tx);text-align:left;cursor:pointer;min-height:48px}
+.aku-n{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aku-n b{font-size:17px}
+.aku-lock{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;color:var(--tx);background:var(--bg2,#EEF0F4);padding:3px 8px;border-radius:999px;opacity:.85}
+.aku-sub{font-size:13px;color:var(--mu);font-weight:600;margin-top:2px}
+.aku-pv{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:12px;background:var(--bg2,#F3F5F9);font-size:13.5px;font-weight:600;border:0;width:100%;font:inherit;font-size:13.5px;font-weight:600;color:var(--tx);text-align:left;cursor:pointer;min-height:40px}
+.aku-pv.pin{background:#FFF8E6;color:#1B1F2A}.aku-pv.pin svg{color:#B45309}
+.aku-pv span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aku-pv small{color:var(--mu);font-weight:700;font-size:12px;flex:none}
+.aku-q{display:flex;gap:8px;margin:0}
+.aku-q .inp{flex:1;min-width:0}
+.aku-q .btn{width:48px;padding:0;flex:none}
+.akn{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--bd)}
+.akn.pin{background:#FFF8E6;border-color:#F5D68A;color:#1B1F2A}
+.akn.open{box-shadow:0 0 0 2px var(--p)}
+.akn-b{display:flex;gap:10px;align-items:flex-start;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.akn-b p{margin:0;flex:1;font-size:15px;font-weight:600;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.akn-b svg{color:#B45309;flex:none;margin-top:2px}
+.akn small{font-size:12px;font-weight:600;color:var(--mu)}
+.akn.pin small{color:#6B5A2E}
+.akn-a{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--bd)}
+.akn-a .btn{flex:1 1 auto;min-height:44px;font-size:13.5px}
+.aku-sec{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:var(--mu);letter-spacing:.4px;text-transform:uppercase;margin-top:4px}
 .sw{display:flex;align-items:center;gap:12px;min-height:50px}
 .sw span{flex:1;display:flex;flex-direction:column}
 .sw b{font-size:15px}
@@ -690,7 +714,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 
 <script type="module">
 /* ============ helpers ============ */
-const APP_VERSION = '4.3 (28 Nov 2026)';
+const APP_VERSION = '4.4 (29 Nov 2026)';
 const $ = (s, r = document) => r.querySelector(s);
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = (n) => String(n).padStart(2, '0');
@@ -758,6 +782,7 @@ const P = {
   addUser: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  tack: '<path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/>',
   note: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   zap: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
@@ -1476,7 +1501,7 @@ function renderShell() {
   </nav>`;
   const tb = navItems().map(([k, l, i]) => `<button type="button" class="tab ${S.view === k ? 'on' : ''}" data-act="go" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ic(i, 22)}${l}</button>`);
   const tabs = `<nav class="tabbar" aria-label="Menu">${tb.join('')}</nav>
-  <button type="button" class="fab ${S.view === 'kalender' && S.kalMode !== 'daftar' ? 'kal' : ''}" data-act="quick" aria-label="${S.view === 'tugas' ? 'Tambah tugas' : S.view === 'teman' ? (S.groupId && groupById(S.groupId) ? 'Tambah tugas grup' : S.personId && personById(S.personId) ? 'Tambah catatan' : 'Tambah teman') : 'Tambah acara'}">${ic('plus', 26, 2.4)}</button>`;
+  <button type="button" class="fab ${S.view === 'kalender' && S.kalMode !== 'daftar' ? 'kal' : ''}" data-act="quick" aria-label="${S.view === 'tugas' ? 'Tambah tugas' : S.view === 'teman' ? (S.aku ? 'Tambah catatan pribadi' : S.groupId && groupById(S.groupId) ? 'Tambah tugas grup' : S.personId && personById(S.personId) ? 'Tambah catatan' : 'Tambah teman') : 'Tambah acara'}">${ic('plus', 26, 2.4)}</button>`;
   return side + `<main id="main" class="${S.view === 'kalender' && S.kalMode !== 'daftar' ? 'fit' : ''}">${topNotes()}${VIEWS[S.view]()}</main>` + tabs;
 }
 function todayCounts() { return { due: dueReminders(), pend: pendingItems(), brief: briefDue() && lsGet('ingetin:briefHide', '') !== todayS() }; }
@@ -1604,7 +1629,7 @@ function searchResults(s) {
   if (f === 'all' || f === 'ev') out += sec('Acara', evs.slice(0, 30).map((e) => { const i = evInfo(e), c = (e.checklist || []).find((x) => has(x.text)); return row('cal', cs(i.color), hl(e.title, q), h(fmtShort(e.date) + (e.date < today ? ' · sudah lewat' : ' · ' + rel(e.date))) + (c ? ' · ' + hl(c.text, q) : (has(e.notes) ? ' · ' + hl(e.notes, q) : has(e.location) ? ' · ' + hl(e.location, q) : '')), 'openEvent', e.id); }).join(''));
   if (f === 'all' || f === 'task') out += sec('Tugas', tasks.slice(0, 30).map((x) => `<button type="button" class="srch-row" data-act="srchTask" data-k="${h(x.k)}"><span class="srch-i" style="${cs('blue')}">${ic('tasks', 18)}</span><span class="ev-t"><b>${x.done ? '<s>' + hl(x.title, q) + '</s>' : hl(x.title, q)}</b><span>${h(x.done ? 'Sudah beres' : x.due ? fmtShort(x.due) + ' · ' + rel(x.due) : 'Tanpa tanggal')}${x.who === 'dari' ? ' · dari ' + h(userName(x.t.owner_id)) : x.who === 'titip' ? ' · dititipkan ke ' + h(asgNames(x.t)) : ''}</span></span></button>`).join(''));
   if (f === 'all' || f === 'task') out += sec('Persiapan belum beres', preps.slice(0, 30).map(({ e, c }) => row('check', cs('blue'), hl(c.text, q), h(e.title + ' · ' + rel(e.date)), 'openEvent', e.id)).join(''));
-  if (f === 'all' || f === 'note') out += notesLocked() ? `<div class="srch-sec">Catatan teman</div><div class="note-row" style="justify-content:space-between;align-items:center"><span class="muted">${ic('lock', 14)} Catatan terkunci, tidak ikut dicari</span><button type="button" class="btn ghost" data-act="unlock">Buka</button></div>` : sec('Catatan teman', notes.slice(0, 30).map((n) => { const p = personById(n.person_id) || { name: '?', color: 'gray' }; return row('note', cs(p.color), h(p.name), hl(n.text, q), 'openPerson', n.person_id); }).join(''));
+  if (f === 'all' || f === 'note') out += notesLocked() ? `<div class="srch-sec">Catatan teman</div><div class="note-row" style="justify-content:space-between;align-items:center"><span class="muted">${ic('lock', 14)} Catatan terkunci, tidak ikut dicari</span><button type="button" class="btn ghost" data-act="unlock">Buka</button></div>` : sec('Catatan', notes.slice(0, 30).map((n) => { if (isAkuNote(n)) return `<button type="button" class="srch-row" data-act="openAku" data-n="${h(n.id)}"><span class="srch-i" style="${cs('blue')}">${ic('lock', 18)}</span><span class="ev-t"><b>Pribadi</b><span>${hl(n.text, q)}</span></span></button>`; const p = personById(n.person_id) || { name: '?', color: 'gray' }; return row('note', cs(p.color), h(p.name), hl(n.text, q), 'openPerson', n.person_id); }).join(''));
   if (f === 'all' || f === 'ppl') out += sec('Teman', people.map((p) => row('people', cs(p.color), hl(p.name, q), h(S.data.notes.filter((n) => n.person_id === p.id).length + ' catatan'), 'openPerson', p.id)).join(''));
   if (!cnt.all) out += `<div class="empty">${ic('search', 30, 1.6)}<b>Tidak ada yang cocok dengan “${h(s.q)}”</b>Coba kata lain atau nama teman.</div>`;
   return out;
@@ -1718,21 +1743,62 @@ function vMinggu() {
 // put agenda first on wide screens
 function vTeman() {
   const people = [...S.data.people].sort((a, b) => a.name.localeCompare(b.name));
+  if (!people.length && S.aku) return `<div class="page-h"><h1>Teman</h1></div><div class="fr-detail">${akuDetail(false)}</div>`;
   if (!people.length) {
-    return `<div class="page-h"><h1>Teman</h1></div><div class="card"><div class="empty">${ic('people', 34, 1.6)}<b>Belum ada teman</b>Tambahkan teman untuk mencatat hal penting tentang mereka, atau undang mereka supaya kalender kalian terhubung.
+    return `<div class="page-h"><h1>Teman</h1></div>${akuCard()}<div class="card" style="margin-top:14px"><div class="empty">${ic('people', 34, 1.6)}<b>Belum ada teman</b>Tambahkan teman untuk mencatat hal penting tentang mereka, atau undang mereka supaya kalender kalian terhubung.
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="btn pri" data-act="newPerson">+ Tambah teman</button><button type="button" class="btn out" data-act="invite">${ic('addUser', 18)}Undang</button></div></div></div>`;
   }
   const wide = window.matchMedia('(min-width:760px)').matches;
   if (S.groupId && !groupById(S.groupId)) S.groupId = null;
-  if (!S.groupId && (!S.personId || !personById(S.personId))) S.personId = wide ? people[0].id : null;
-  const showList = wide || (!S.personId && !S.groupId), showDetail = !!(S.personId || S.groupId);
+  if (S.aku) { S.personId = null; S.groupId = null; }
+  if (!S.aku && !S.groupId && (!S.personId || !personById(S.personId))) S.personId = wide ? people[0].id : null;
+  const showList = wide || (!S.personId && !S.groupId && !S.aku), showDetail = !!(S.personId || S.groupId || S.aku);
   return `<div class="page-h"><h1>Teman</h1><button type="button" class="icon-btn" data-act="search" aria-label="Cari acara, tugas, catatan, teman">${ic('search', 19, 2.2)}</button><button type="button" class="btn out" data-act="invite">${ic('addUser', 18)}Undang</button><button type="button" class="btn pri wide-only" data-act="newPerson">+ Teman</button></div>
   <div class="fr-layout" style="align-items:start">
-    ${showList ? `<div class="fr-list">${groupCards()}<div class="gr-h" style="margin-top:6px"><b>Teman</b></div>${frTop()}
+    ${showList ? `<div class="fr-list">${akuCard()}${groupCards()}<div class="gr-h" style="margin-top:6px"><b>Teman</b></div>${frTop()}
       <div class="stack" id="frlist" style="gap:10px">${friendList()}</div>
     </div>` : ''}
-    ${showDetail ? `<div class="fr-detail">${S.groupId ? (wide ? '' : `<button type="button" class="btn ghost" style="align-self:flex-start" data-act="backList">${ic('left', 18, 2.2)}Semua teman</button>`) + groupDetail(groupById(S.groupId)) : personDetail(personById(S.personId), wide)}</div>` : ''}
+    ${showDetail ? `<div class="fr-detail">${S.aku ? akuDetail(wide) : S.groupId ? (wide ? '' : `<button type="button" class="btn ghost" style="align-self:flex-start" data-act="backList">${ic('left', 18, 2.2)}Semua teman</button>`) + groupDetail(groupById(S.groupId)) : personDetail(personById(S.personId), wide)}</div>` : ''}
   </div>`;
+}
+// ---------- Kartu "Aku": catatan pribadi (notes dengan person_id kosong) ----------
+const isAkuNote = (n) => !n.person_id;
+const akuPinned = (n) => n.kind === 'aku-pin';
+const akuNotes = () => S.data.notes.filter(isAkuNote).sort((a, b) => akuPinned(b) - akuPinned(a) || (b.created_at || '').localeCompare(a.created_at || ''));
+const akuInitial = () => ((S.me && S.me.name) || 'Aku').trim()[0].toUpperCase();
+const akuAvatar = (sz) => avatar({ name: akuInitial(), color: 'blue' }, sz);
+const akuWhen = (n) => { if (!n.created_at) return ''; const d = ymd(new Date(n.created_at)), t = new Date(n.created_at); return d === todayS() ? 'Hari ini · ' + fmtTime(String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0')) : diffDays(todayS(), d) === 1 ? 'Kemarin' : fmtShort(d); };
+function akuCard() {
+  const all = akuNotes(), pins = all.filter(akuPinned).length;
+  const lock = `<span class="aku-lock">${ic('lock', 12, 2.4)}Hanya kamu</span>`;
+  const top = `<button type="button" class="aku-top" data-act="openAku" aria-label="Buka catatan pribadi">${akuAvatar(46)}<span style="flex:1;min-width:0"><span class="aku-n"><b>Aku</b>${lock}</span><span class="aku-sub" style="display:block">${all.length ? all.length + ' catatan pribadi' + (pins ? ' · ' + pins + ' disematkan' : '') : 'Catatan cepat untuk dirimu sendiri'}</span></span>${ic('right', 18, 2.2)}</button>`;
+  if (notesLocked()) return `<section class="aku ${S.aku ? 'on' : ''}" aria-label="Catatan pribadi">${top}<div class="aku-pv" style="cursor:default">${ic('lock', 15)}<span>Catatan terkunci</span><button type="button" class="btn ghost" style="min-height:36px" data-act="unlock">Buka</button></div></section>`;
+  const pv = all.slice(0, 2).map((n) => `<button type="button" class="aku-pv ${akuPinned(n) ? 'pin' : ''}" data-act="openAku" data-n="${h(n.id)}">${ic(akuPinned(n) ? 'tack' : 'note', 15, 2.2)}<span>${h(n.text.split('\n')[0])}</span>${akuPinned(n) ? '' : `<small>${h(akuWhen(n).split(' · ')[0])}</small>`}</button>`).join('');
+  return `<section class="aku" aria-label="Catatan pribadi">${top}${pv ? `<div style="display:flex;flex-direction:column;gap:6px">${pv}</div>` : ''}
+    <form class="aku-q" data-form="akuQuick"><label for="aku-q" class="sr">Catat cepat</label><input id="aku-q" class="inp" name="text" placeholder="Catat cepat…" autocomplete="off" enterkeyhint="done" maxlength="2000"><button type="submit" class="btn pri" aria-label="Simpan catatan pribadi">${ic('plus', 20, 2.4)}</button></form></section>`;
+}
+function akuNoteCard(n) {
+  const open = S.akuOpen === n.id, pin = akuPinned(n);
+  return `<article class="akn ${pin ? 'pin' : ''} ${open ? 'open' : ''}" id="akn-${h(n.id)}"><button type="button" class="akn-b" data-act="akuOpen" data-id="${h(n.id)}" aria-expanded="${open}"><p>${h(n.text)}</p>${pin ? ic('tack', 16, 2.2) : ''}</button><small>${h(akuWhen(n))}</small>
+    ${open ? `<div class="akn-a"><button type="button" class="btn" data-act="akuPin" data-id="${h(n.id)}">${ic('tack', 15)}${pin ? 'Lepas sematan' : 'Sematkan'}</button><button type="button" class="btn out" data-act="akuTask" data-id="${h(n.id)}">${ic('tasks', 15)}Jadikan tugas</button><button type="button" class="btn" data-act="editNote" data-id="${h(n.id)}" aria-label="Ubah catatan">${ic('edit', 15)}</button><button type="button" class="btn danger" data-act="delNote" data-id="${h(n.id)}" aria-label="Hapus catatan">${ic('trash', 15)}</button></div>` : ''}</article>`;
+}
+function akuDetail(wide) {
+  const all = akuNotes(), f = S.akuF || 'all', pins = all.filter(akuPinned);
+  const head = `${wide ? '' : `<button type="button" class="btn ghost" style="align-self:flex-start" data-act="backList">${ic('left', 18, 2.2)}Semua teman</button>`}
+  <div class="fr-head">${akuAvatar(72)}<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0"><h2>Aku</h2><span class="pill" style="${cs('gray')};align-self:flex-start">${ic('lock', 13, 2.2)}Catatan pribadi · hanya kamu</span></div></div>`;
+  if (notesLocked()) return head + `<section class="card">${lockedCard(all.length + ' catatan pribadi disembunyikan.')}</section>`;
+  const chip = (k, l, n) => `<button type="button" role="radio" aria-checked="${f === k}" class="tchip2 ${f === k ? 'on' : ''}" data-act="akuF" data-f="${k}">${l} <span class="fc-n">${n}</span></button>`;
+  const rest = all.filter((n) => !akuPinned(n)), td = todayS(), wk = ymd(addDays(todayD(), -7));
+  const grp = (t, list) => (list.length ? `<div class="aku-sec">${t}<span class="tk-n">${list.length}</span></div>${list.map(akuNoteCard).join('')}` : '');
+  const dOf = (n) => (n.created_at ? ymd(new Date(n.created_at)) : '');
+  let body = '';
+  if (!all.length) body = `<div class="empty" style="padding:24px 8px">${ic('note', 30, 1.6)}<b>Belum ada catatan pribadi</b>Tulis apa saja: nomor tukang AC, ukuran baju, ide, daftar belanja. Hanya kamu yang bisa melihatnya.</div>`;
+  else if (f === 'pin') body = pins.length ? pins.map(akuNoteCard).join('') : `<p class="muted" style="font-size:14px;margin:4px 0">Belum ada yang disematkan. Ketuk catatan lalu pilih Sematkan supaya selalu di paling atas.</p>`;
+  else body = grp('Disematkan', pins) + grp('Hari ini', rest.filter((n) => dOf(n) === td)) + grp('7 hari terakhir', rest.filter((n) => dOf(n) < td && dOf(n) >= wk)) + grp('Lebih lama', rest.filter((n) => dOf(n) < wk));
+  return `${head}
+  <form class="card stack" data-form="akuNew" style="gap:8px"><label for="aku-new" class="flabel" style="margin:0">Catatan baru</label><textarea id="aku-new" class="inp" name="text" rows="2" maxlength="2000" placeholder="Tulis apa saja… mis. nomor tukang AC, ide, belanjaan"></textarea><div style="display:flex;justify-content:flex-end"><button type="submit" class="btn pri">Simpan</button></div></form>
+  ${all.length ? `<div class="tk-chips" role="radiogroup" aria-label="Saring catatan pribadi">${chip('all', 'Semua', all.length)}${chip('pin', 'Disematkan', pins.length)}</div>` : ''}
+  <div class="stack" style="gap:10px">${body}</div>`;
 }
 // info ringkas tiap teman: ultah berikutnya, jumlah catatan / tugas aktif / acara
 function frInfo(p) {
@@ -2230,6 +2296,7 @@ function personPicker(id, sel, opt = {}) {
   const chip = (val, label, color, extraCls = '') => `<label class="pchip ${extraCls}"><input type="radio" name="person" value="${h(val)}" data-chg="personPick" ${sel === val ? 'checked' : ''} ${opt.required ? 'required' : ''}><span>${color ? `<i style="${cs(color)}">${h((label || '?')[0].toUpperCase())}</i>` : ''}${h(label)}</span></label>`;
   let html = `<div class="pchips" role="radiogroup" aria-labelledby="${id}-l">`;
   if (!opt.required) html += chip('', 'Kamu', 'blue');
+  if (opt.aku) html += `<label class="pchip"><input type="radio" name="person" value="__aku" data-chg="personPick" ${sel === '__aku' ? 'checked' : ''} ${opt.required ? 'required' : ''}><span><i style="${cs('blue')}">${h(akuInitial())}</i>Aku · pribadi ${ic('lock', 12, 2.4)}</span></label>`;
   for (const p of people) html += chip(p.id, p.name, p.color);
   if (opt.newName) html += chip('__new', opt.newName + ' · baru', FRIEND_COLORS[people.length % FRIEND_COLORS.length]);
   html += chip('__other', '+ Teman baru', null, 'add');
@@ -2317,8 +2384,9 @@ const SHEETS = {
         <input type="hidden" id="qa-date" name="date" value="${h(r.date || '')}"><input type="hidden" id="qa-time" name="time" value="${h(isBday ? '' : r.time || '')}">
         ${isBday ? '<input type="hidden" name="repeat" value="yearly">' : ''}
         <div class="qrows">
-          ${row('person', 'people', isNote ? 'Tentang' : 'Teman', v.person, personPicker('qa-person', pSel, { newName: r.newName, required: isNote, label: isNote ? 'Tentang siapa' : 'Teman' }), isNote && !pSel)}
-          ${isNote ? row('nkind', 'note', 'Jenis', r.nkind === 'cerita' ? 'Pernah cerita' : 'Harus diingat', `<div class="seg" role="radiogroup" aria-label="Jenis catatan"><label><input type="radio" name="kind" value="ingat" ${r.nkind !== 'cerita' ? 'checked' : ''}><span>Harus diingat</span></label><label><input type="radio" name="kind" value="cerita" ${r.nkind === 'cerita' ? 'checked' : ''}><span>Pernah cerita</span></label></div>`) : `
+          ${row('person', 'people', isNote ? 'Tentang' : 'Teman', v.person, personPicker('qa-person', isNote ? pSel || '__aku' : pSel, { newName: r.newName, required: isNote, label: isNote ? 'Tentang siapa' : 'Teman', aku: isNote }), false)}
+          ${isNote && (pSel || '__aku') === '__aku' ? `<p class="muted" style="font-size:12.5px;margin:0;padding:10px 14px 12px;display:flex;gap:6px;align-items:center">${ic('lock', 14)}Catatan pribadi hanya bisa dilihat kamu.</p>` : ''}
+          ${isNote && (pSel || '__aku') !== '__aku' ? row('nkind', 'note', 'Jenis', r.nkind === 'cerita' ? 'Pernah cerita' : 'Harus diingat', `<div class="seg" role="radiogroup" aria-label="Jenis catatan"><label><input type="radio" name="kind" value="ingat" ${r.nkind !== 'cerita' ? 'checked' : ''}><span>Harus diingat</span></label><label><input type="radio" name="kind" value="cerita" ${r.nkind === 'cerita' ? 'checked' : ''}><span>Pernah cerita</span></label></div>`) : isNote ? '' : `
           ${row('date', 'cal', 'Tanggal', v.date, strip, !r.date)}
           ${isBday ? '' : row('time', 'clock', 'Jam', v.time, times)}
           ${isBday ? '' : row('repeat', 'repeat', 'Ulangi', v.repeat, repeatField('qa-rep', r.repeat, r.birthYear))}
@@ -2382,12 +2450,13 @@ const SHEETS = {
       </form></div>`;
   },
   note(s) {
-    const n = s.id ? S.data.notes.find((x) => x.id === s.id) : { person_id: s.person, kind: s.kind || 'ingat', text: '' };
+    const n = s.id ? S.data.notes.find((x) => x.id === s.id) : { person_id: s.person === '__aku' ? null : s.person, kind: s.person === '__aku' ? 'aku' : s.kind || 'ingat', text: '' };
     if (!n) return null;
+    const akuSel = isAkuNote(n);
     return `<div class="sh-body"><div class="sh-top"><h2>${s.id ? 'Ubah catatan' : 'Catat sesuatu'}</h2><button type="button" class="icon-btn round" data-act="closeSheet" aria-label="Tutup">${ic('x', 18, 2.4)}</button></div>
       <form class="stack" data-form="note" style="gap:14px">
-        ${personPicker('nt-person', n.person_id || (S.data.people[0] || {}).id || '__other', { required: true, label: 'Tentang' })}
-        <div class="seg" role="radiogroup" aria-label="Jenis catatan">
+        ${personPicker('nt-person', akuSel ? '__aku' : n.person_id, { required: true, label: 'Tentang', aku: true })}
+        <div class="seg" role="radiogroup" aria-label="Jenis catatan" id="nt-kind" ${akuSel ? 'hidden' : ''}>
           <label><input type="radio" name="kind" value="ingat" ${n.kind !== 'cerita' ? 'checked' : ''}><span>Harus diingat</span></label>
           <label><input type="radio" name="kind" value="cerita" ${n.kind === 'cerita' ? 'checked' : ''}><span>Pernah cerita</span></label>
         </div>
@@ -2587,7 +2656,8 @@ const qaDateLabel = (d) => { const x = pd(d); return HARI3[x.getDay()] + ', ' + 
 function qaVals(r, sel, s) {
   let person = 'Kamu';
   if (sel === '__other') person = 'Teman baru'; else if (sel === '__new') person = r.newName + ' (baru)'; else if (sel) person = (personById(sel) || {}).name || 'Kamu';
-  else if (qaKind(s) === 'note') person = 'Pilih teman';
+  else if (qaKind(s) === 'note') person = 'Aku · pribadi';
+  if (sel === '__aku') person = 'Aku · pribadi';
   const rep = qaKind(s) === 'bday' ? 'yearly' : r.repeat || '';
   const rem = S.sheet.rem || defaultRem(rep);
   return { person, date: r.date ? qaDateLabel(r.date) : 'Pilih tanggal', time: r.time ? fmtTime(r.time) : 'Tanpa jam', repeat: REPL[rep] || 'Tidak',
@@ -2686,7 +2756,7 @@ function renderPicker() {
 const A = {
   newGroup() { openSheet('group', {}); },
   editGroup(d) { openSheet('group', { id: d.id }); },
-  openGroup(d) { if (!matchMedia('(min-width:760px)').matches) navPush(); S.groupId = d.id; S.personId = null; render(); const m = $('#main'); if (m) m.scrollTop = 0; },
+  openGroup(d) { if (!matchMedia('(min-width:760px)').matches) navPush(); S.groupId = d.id; S.personId = null; S.aku = false; render(); const m = $('#main'); if (m) m.scrollTop = 0; },
   groupTask(d) { openSheet('quick', { text: '', parsed: null, forceType: 'task', tk: { title: '', due: '', time: '', remind: true, group_id: d.id }, open: { tto: true } }); },
   async delGroup(d) {
     const g = groupById(d.id); if (!g || !(await confirmBox('Hapus grup ' + g.name + '?', 'Tugas grup tetap ada, hanya tidak lagi terlihat oleh anggota lain.', 'Hapus'))) return;
@@ -2835,6 +2905,7 @@ const A = {
   },
   quick() {
     if (S.view === 'teman' && S.groupId && groupById(S.groupId)) { A.groupTask({ id: S.groupId }); return; }
+    if (S.view === 'teman' && S.aku) { const t = $('#aku-new'); if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); } else openSheet('note', { person: '__aku' }); return; }
     if (S.view === 'teman') { const p = S.personId && personById(S.personId); if (p) openSheet('note', { person: p.id }); else openSheet('person', {}); return; }
     if (S.view === 'tugas') { openSheet('quick', { text: '', parsed: null, forceType: 'task', tk: { title: '', due: '', time: '', remind: true } }); return; }
     openSheet('quick', { text: '', parsed: null });
@@ -2881,8 +2952,8 @@ const A = {
     await saveChecklist(e, list);
     toast('Item dihapus', { label: 'Batalkan', fn: () => { const cur = getEv(e.id); const l2 = [...(cur.checklist || [])]; l2.splice(+d.i, 0, old); saveChecklist(cur, l2); } });
   },
-  openPerson(d) { if (!d.id) return; if (S.view !== 'teman' || !matchMedia('(min-width:760px)').matches) navPush(); S.groupId = null; S.personId = d.id; S.view = 'teman'; closeSheet(); render(); $('#main').scrollTop = 0; },
-  backList() { if (NAV.length && NAV[NAV.length - 1].view === 'teman' && !NAV[NAV.length - 1].personId && !NAV[NAV.length - 1].groupId) { history.back(); return; } S.personId = null; S.groupId = null; render(); },
+  openPerson(d) { if (!d.id) return; if (S.view !== 'teman' || !matchMedia('(min-width:760px)').matches) navPush(); S.groupId = null; S.aku = false; S.personId = d.id; S.view = 'teman'; closeSheet(); render(); $('#main').scrollTop = 0; },
+  backList() { if (NAV.length && NAV[NAV.length - 1].view === 'teman' && !NAV[NAV.length - 1].personId && !NAV[NAV.length - 1].groupId && !NAV[NAV.length - 1].aku) { history.back(); return; } S.personId = null; S.groupId = null; S.aku = false; render(); },
   newPerson() { openSheet('person', {}); },
   editPerson(d) { openSheet('person', { id: d.id }); },
   async delPerson(d) {
@@ -2895,6 +2966,20 @@ const A = {
     await remove('people', p.id); S.personId = null; render(); toast(p.name + ' dihapus');
   },
   newNote(d) { openSheet('note', { person: d.id }); },
+  openAku(d) {
+    if (S.view !== 'teman' || !matchMedia('(min-width:760px)').matches) { if (!S.aku) navPush(); }
+    S.view = 'teman'; S.aku = true; S.personId = null; S.groupId = null; S.akuOpen = d && d.n ? d.n : null; closeSheet(); render();
+    const m = $('#main'); if (m) m.scrollTop = 0;
+    if (d && d.n) { const el = $('#akn-' + CSS.escape(d.n)); if (el) el.scrollIntoView({ block: 'center' }); }
+  },
+  akuOpen(d) { S.akuOpen = S.akuOpen === d.id ? null : d.id; render(); },
+  akuF(d) { S.akuF = d.f; S.akuOpen = null; render(); },
+  async akuPin(d) { const n = S.data.notes.find((x) => x.id === d.id); if (!n) return; const pin = !akuPinned(n); await save('notes', { ...n, kind: pin ? 'aku-pin' : 'aku' }); toast(pin ? 'Disematkan di paling atas' : 'Sematan dilepas'); },
+  akuTask(d) {
+    const n = S.data.notes.find((x) => x.id === d.id); if (!n) return;
+    const lines = n.text.trim().split('\n'), title = lines[0].slice(0, 120), rest = (lines.slice(1).join('\n') + (lines[0].length > 120 ? '\n' + lines[0] : '')).trim();
+    openSheet('task', { tk: { title, notes: rest, due: '', time: '', remind: true }, isNew: true, fromNote: n.id });
+  },
   editNote(d) { openSheet('note', { id: d.id }); },
   async delNote(d) {
     if (!(await confirmBox('Hapus catatan ini?', 'Hapus', true))) return;
@@ -2995,6 +3080,8 @@ const CHG = {
   agTab(el) { S.agTab = el.value; render(); },
   personPick(el) {
     const f = el.form; const box = f && f.querySelector('.pnew'); if (box) box.hidden = el.value !== '__other';
+    const nk = f && f.querySelector('#nt-kind'); if (nk) nk.hidden = el.value === '__aku';
+    if (S.sheet && S.sheet.kind === 'quick' && qaKind(S.sheet) === 'note') { const p0 = S.sheet.parsed || {}; p0.sel = el.value; qaSync(); renderSheet(); return; }
     const p = S.sheet && S.sheet.kind === 'quick' && S.sheet.parsed; if (p) p.sel = el.value;
     if (S.sheet && S.sheet.kind === 'quick' && !S.sheet.parsed) S.sheet.parsed = { type: 'event', title: '', date: '', time: '', personId: '', newName: '', noteText: '', sel: el.value };
   },
@@ -3069,6 +3156,10 @@ const FORMS = {
     if (type === 'note') {
       const text = (fd.get('noteText') || '').trim();
       if (!text) { err.textContent = 'Isi catatannya dulu.'; return; }
+      if (!fd.get('person') || fd.get('person') === '__aku') {
+        await save('notes', { id: uid(), person_id: null, text, kind: 'aku', created_at: new Date().toISOString() });
+        closeSheet(); toast('Catatan pribadi tersimpan', { label: 'Lihat', fn: () => A.openAku({}) }); return;
+      }
       const pid = await ensurePerson(fd.get('person'), r.newName || '', fd.get('personNew'));
       if (!pid) { need('person', fd.get('person') === '__other' ? 'Tulis nama teman barunya.' : 'Pilih teman yang dicatat.'); return; }
       await save('notes', { id: uid(), person_id: pid, text, kind: fd.get('kind') || 'ingat' });
@@ -3120,9 +3211,23 @@ const FORMS = {
     } else await save('events', { ...b, checklist: [...(b.checklist || []), { text: t, done: false }] });
     const inp = $('#ck-new'); if (inp && typed) inp.focus();
   },
+  async akuQuick(f) {
+    const inp = f.querySelector('input[name=text]'), text = (inp.value || '').trim(); if (!text) { inp.focus(); return; }
+    await save('notes', { id: uid(), person_id: null, kind: 'aku', text, created_at: new Date().toISOString() });
+    toast('Catatan pribadi tersimpan'); const n = $('#aku-q'); if (n) { n.value = ''; n.focus(); }
+  },
+  async akuNew(f) {
+    const ta = f.querySelector('textarea'), text = (ta.value || '').trim(); if (!text) { ta.focus(); return; }
+    await save('notes', { id: uid(), person_id: null, kind: 'aku', text, created_at: new Date().toISOString() });
+    S.akuF = 'all'; render(); toast('Catatan pribadi tersimpan'); const n = $('#aku-new'); if (n) n.value = '';
+  },
   async note(f) {
     const fd = new FormData(f), s = S.sheet;
     const base = s.id ? S.data.notes.find((x) => x.id === s.id) : { id: uid() };
+    if (fd.get('person') === '__aku') {
+      await save('notes', { ...base, person_id: null, kind: base.kind === 'aku-pin' ? 'aku-pin' : 'aku', text: fd.get('text').trim(), created_at: base.created_at || new Date().toISOString() });
+      closeSheet(); toast('Catatan pribadi tersimpan'); return;
+    }
     const pid = await ensurePerson(fd.get('person'), '', fd.get('personNew'));
     if (!pid) { toast('Pilih teman atau tulis nama teman barunya.'); flagField('#nt-person-new'); return; }
     await save('notes', { ...base, person_id: pid, kind: fd.get('kind'), text: fd.get('text').trim() });
@@ -3299,10 +3404,10 @@ async function boot() {
 // Chrome Android melewati entri riwayat yang dibuat tanpa ketukan pengguna,
 // jadi entri selalu dibuat di dalam handler ketukan (click).
 const NAV = [];
-function navPush() { NAV.push({ view: S.view, kalMode: S.kalMode, personId: S.personId, groupId: S.groupId, agTab: S.agTab, setPage: S.setPage || null, scroll: $('#main') ? $('#main').scrollTop : 0 }); if (NAV.length > 40) NAV.shift(); pushEntry(); }
+function navPush() { NAV.push({ view: S.view, kalMode: S.kalMode, personId: S.personId, groupId: S.groupId, aku: !!S.aku, agTab: S.agTab, setPage: S.setPage || null, scroll: $('#main') ? $('#main').scrollTop : 0 }); if (NAV.length > 40) NAV.shift(); pushEntry(); }
 function navBack() {
   const p = NAV.pop(); if (!p) return false;
-  S.view = p.view; S.personId = p.personId; S.groupId = p.groupId || null; S.setPage = p.setPage || null; if (p.agTab) S.agTab = p.agTab; if (p.kalMode) S.kalMode = p.kalMode; render();
+  S.view = p.view; S.personId = p.personId; S.groupId = p.groupId || null; S.aku = !!p.aku; S.setPage = p.setPage || null; if (p.agTab) S.agTab = p.agTab; if (p.kalMode) S.kalMode = p.kalMode; render();
   const m = $('#main'); if (m) m.scrollTop = p.scroll || 0; return true;
 }
 const hDepth = () => (history.state && history.state.ingetin) || 0;
@@ -3315,7 +3420,7 @@ addEventListener('popstate', async () => {
   if ($('#dlg').innerHTML) { const n = $('#dlg [data-no]'); n && n.click(); return; }
   if (S.sheet) { closeSheet(true); return; }
   if (navBack()) return;
-  if (S.view === 'teman' && S.personId && !matchMedia('(min-width:760px)').matches) { S.personId = null; render(); return; }
+  if (S.view === 'teman' && (S.personId || S.aku) && !matchMedia('(min-width:760px)').matches) { S.personId = null; S.aku = false; render(); return; }
   if (S.view !== 'kalender') { S.view = 'kalender'; render(); return; }
   if (exitOpen) return;
   exitOpen = true;
