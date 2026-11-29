@@ -304,6 +304,29 @@ main{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscro
 .akn.pin small{color:#6B5A2E}
 .akn-a{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--bd)}
 .akn-a .btn{flex:1 1 auto;min-height:44px;font-size:13.5px}
+.av-edit{position:relative;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;flex:none}
+.av-edit .av-pen{position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--card);border:1px solid var(--bd);display:grid;place-items:center;color:var(--tx);box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.avp-prev{display:flex;align-items:center;gap:14px;padding:12px;border-radius:18px;background:var(--card);border:1px solid var(--bd)}
+.avp-cols{display:flex;gap:8px;flex-wrap:wrap}
+.avp-cols button{width:36px;height:36px;border-radius:50%;border:3px solid transparent;padding:0;cursor:pointer}
+.avp-cols button[aria-pressed=true]{border-color:var(--tx);box-shadow:0 0 0 2px var(--card) inset}
+.avp-tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.avp-tabs::-webkit-scrollbar{display:none}
+.avp-tabs button{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;font-weight:800;font-size:13.5px;cursor:pointer}
+.avp-tabs button[aria-pressed=true]{background:var(--p);border-color:var(--p);color:#fff}
+.avp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:10px}
+.avp-grid button{aspect-ratio:1;border-radius:18px;border:1px solid var(--bd);background:var(--card);display:grid;place-items:center;cursor:pointer;padding:0;min-height:56px}
+.avp-grid button[aria-pressed=true]{border:2.5px solid var(--p)}
+.cm-who{display:flex;align-items:center;gap:6px}
+.wk-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wk-sum>div{padding:10px 12px;border-radius:14px;display:flex;flex-direction:column}
+.wk-sum b{font-size:22px;line-height:1.1}.wk-sum small{font-size:12px;font-weight:800}
+.wk-day{display:flex;gap:12px}
+.wk-d{width:44px;flex:none;text-align:center;padding-top:6px;display:flex;flex-direction:column}
+.wk-d small{font-size:12px;font-weight:800;color:var(--mu)}.wk-d b{font-size:20px}
+.wk-l{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.wk-late{margin:0;display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:700;color:#B91C1C}
+.linkbtn{border:0;background:none;padding:0 4px;color:var(--p);font:inherit;font-weight:800;cursor:pointer;min-height:32px}
 .aku-sec{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:var(--mu);letter-spacing:.4px;text-transform:uppercase;margin-top:4px}
 .sw{display:flex;align-items:center;gap:12px;min-height:50px}
 .sw span{flex:1;display:flex;flex-direction:column}
@@ -714,7 +737,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 
 <script type="module">
 /* ============ helpers ============ */
-const APP_VERSION = '4.5 (29 Nov 2026)';
+const APP_VERSION = '4.6 (30 Nov 2026)';
 const $ = (s, r = document) => r.querySelector(s);
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = (n) => String(n).padStart(2, '0');
@@ -819,7 +842,7 @@ const isMine = (e) => e.owner_id === myId();
 
 /* ============ data layer ============ */
 const COLS = {
-  people: ['id', 'owner_id', 'name', 'color', 'linked_user_id', 'created_at'],
+  people: ['id', 'owner_id', 'name', 'color', 'linked_user_id', 'avatar', 'phone', 'created_at'],
   events: ['id', 'owner_id', 'person_id', 'title', 'date', 'time', 'location', 'notes', 'shared', 'checklist', 'reminders', 'repeat', 'birth_year', 'occ', 'kind', 'share_with', 'created_at', 'updated_at'],
   notes: ['id', 'owner_id', 'person_id', 'text', 'kind', 'created_at'],
   groups: ['id', 'owner_id', 'name', 'color', 'members', 'member_people', 'member_names', 'created_at', 'updated_at'],
@@ -841,7 +864,7 @@ const Cloud = {
     for (const r of [p, e, n, f]) if (r.error) throw r.error;
     let friends = [];
     const ids = f.data.map((x) => x.friend_id);
-    if (ids.length) { const r = await sb.from('profiles').select('id,name').in('id', ids); if (r.error) throw r.error; friends = r.data; }
+    if (ids.length) { let r = await sb.from('profiles').select('id,name,avatar').in('id', ids); if (r.error) r = await sb.from('profiles').select('id,name').in('id', ids); if (r.error) throw r.error; friends = r.data; }
     let tasks = [];
     const t = await sb.from('tasks').select('*');
     if (t.error) { S.noTasks = true; } else { S.noTasks = false; tasks = t.data; }
@@ -861,6 +884,10 @@ const Cloud = {
     if (error && t === 'tasks' && /group_id/.test(error.message || '')) {
       const r = pick(t, row); delete r.group_id; ({ error } = await S.sb.from(t).upsert(r));
       if (!error && !Cloud._warn41) { Cloud._warn41 = 1; toast('Jalankan supabase-update-v4.1.sql supaya tugas grup tersimpan online'); }
+    }
+    if (error && t === 'people' && /avatar|phone/.test(error.message || '')) {
+      const r = pick(t, row); delete r.avatar; delete r.phone; ({ error } = await S.sb.from(t).upsert(r));
+      if (!error && !Cloud._warn46) { Cloud._warn46 = 1; toast('Jalankan supabase-update-v4.6.sql supaya ikon & nomor WA teman tersimpan online'); }
     }
     if (error && t === 'tasks' && /checklist/.test(error.message || '')) {
       const r = pick(t, row); delete r.checklist; ({ error } = await S.sb.from(t).upsert(r));
@@ -1187,7 +1214,8 @@ async function showNote(title, opts) {
   if (o.tag) o.tag = String(o.tag);
   if (NATIVE) {
     if (NATIVE.permission() !== 'granted') return { ok: false, err: 'Izin notifikasi untuk Ingetin belum diberikan' };
-    NATIVE.notify(String(title), String(o.body || ''), String(o.tag || ''), String((o.data && o.data.ev) || ''), String((o.data && o.data.view) || ''));
+    if (NATIVE.notifyEx) NATIVE.notifyEx(String(title), String(o.body || ''), String(o.tag || ''), JSON.stringify(o.data || {}));
+    else NATIVE.notify(String(title), String(o.body || ''), String(o.tag || ''), String((o.data && o.data.ev) || ''), String((o.data && o.data.view) || ''));
     return { ok: true, via: 'native', listed: true };
   }
   let lastErr = '';
@@ -1218,7 +1246,23 @@ async function nativeToken() {
   if (!tok || tok.startsWith('ERR')) throw new Error('Kode notifikasi HP belum siap' + (tok ? ' (' + tok.slice(4) + ')' : '') + '. Pastikan internet aktif, lalu coba lagi.');
   return tok;
 }
-const nativeSub = (tok) => ({ endpoint: 'fcm:' + tok, toJSON: () => ({ fcm: tok }) });
+const nativeSub = (tok) => { try { NATIVE.setServer && NATIVE.setServer(fnUrl(), cfg().supabaseAnonKey, 'fcm:' + tok); } catch {} return { endpoint: 'fcm:' + tok, toJSON: () => ({ fcm: tok }) }; };
+// data ringkas untuk widget layar utama (aplikasi Android): 8 hari ke depan
+let widgetT = 0, widgetLast = '';
+function widgetSync() {
+  if (!NATIVE || !NATIVE.setWidget) return;
+  clearTimeout(widgetT);
+  widgetT = setTimeout(() => {
+    try {
+      const a = ymd(addDays(todayD(), -1)), z = ymd(addDays(todayD(), 8));
+      const evs = expand(a, z).map((e) => { const i = evInfo(e); return { id: e.id, d: e.date, t: e.time || '', title: e.title, c: pair(i.color)[2], b: isBdayEv(e) ? 1 : 0, who: i.person ? i.person.name : '' }; });
+      const bd = expand(todayS(), ymd(addDays(todayD(), 60))).filter(isBdayEv).slice(0, 1).map((e) => { const i = evInfo(e); return { d: e.date, name: i.person ? i.person.name : e.title.replace(/^ultah\s*/i, ''), c: pair(i.color)[2] }; })[0] || null;
+      const tasks = taskItems().filter((x) => x.src === 'task' && x.who !== 'grup' && x.due && x.due <= z && (!x.done || x.due >= a)).map((x) => ({ id: x.t.id, d: x.due, t: x.time || '', title: x.title, done: x.done ? 1 : 0, sub: x.t.group_id && groupById(x.t.group_id) ? groupById(x.t.group_id).name : x.who === 'dari' ? 'dari ' + userName(x.t.owner_id) : '' }));
+      const j = JSON.stringify({ at: Date.now(), evs, tasks, bd, cloud: S.mode === 'cloud' ? 1 : 0 });
+      if (j.replace(/"at":\d+/, '') !== widgetLast) { widgetLast = j.replace(/"at":\d+/, ''); NATIVE.setWidget(j); }
+    } catch {}
+  }, 800);
+}
 const pushOn = () => S.mode === 'cloud' && !!lsGet(PUSHK, '');
 const fnUrl = () => cfg().supabaseUrl.replace(/\/+$/, '') + '/functions/v1/push';
 const b64u = (s) => { const b = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
@@ -1231,9 +1275,10 @@ async function fnCall(method, body) {
 }
 async function syncFriendRem() {
   if (!pushOn()) return;
-  const row = { user_id: myId(), friend_rem: lsGet(FKEY, {}), brief: briefCfg(), tz_min: -new Date().getTimezoneOffset(), muted_groups: lsGet(MUTEK, []), updated_at: new Date().toISOString() };
+  const row = { user_id: myId(), friend_rem: lsGet(FKEY, {}), brief: briefCfg(), weekly: weeklyCfg(), tz_min: -new Date().getTimezoneOffset(), muted_groups: lsGet(MUTEK, []), updated_at: new Date().toISOString() };
   try {
     let { error } = await S.sb.from('push_prefs').upsert(row, { onConflict: 'user_id' });
+    if (error && /weekly/.test(error.message || '')) { delete row.weekly; ({ error } = await S.sb.from('push_prefs').upsert(row, { onConflict: 'user_id' })); }
     if (error) { delete row.muted_groups; ({ error } = await S.sb.from('push_prefs').upsert(row, { onConflict: 'user_id' })); }
     if (error) { delete row.brief; delete row.tz_min; ({ error } = await S.sb.from('push_prefs').upsert(row, { onConflict: 'user_id' })); }
   } catch {}
@@ -1282,7 +1327,7 @@ async function claimKey(key) {
   if (!pushOn()) return true;
   try { const { error } = await S.sb.from('push_sent').insert({ user_id: myId(), key }); return !(error && (error.code === '23505' || /duplicate/i.test(error.message))); } catch { return true; }
 }
-function prefetchFiles() { for (const f of ['supabase-update-v3.1.sql', 'supabase-update-v3.3.sql', 'supabase-update-v3.7.sql', 'supabase-update-v3.8.sql', 'supabase-update-v4.1.sql', 'supabase-update-v4.2.sql', 'supabase/functions/push/index.ts']) if (!FILES[f]) fetch(f, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null)).then((t) => { if (t) FILES[f] = t; }).catch(() => {}); }
+function prefetchFiles() { for (const f of ['supabase-update-v3.1.sql', 'supabase-update-v3.3.sql', 'supabase-update-v3.7.sql', 'supabase-update-v3.8.sql', 'supabase-update-v4.1.sql', 'supabase-update-v4.2.sql', 'supabase-update-v4.3.sql', 'supabase-update-v4.6.sql', 'supabase/functions/push/index.ts']) if (!FILES[f]) fetch(f, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : null)).then((t) => { if (t) FILES[f] = t; }).catch(() => {}); }
 async function pushToggle(on) {
   if (S.pushBusy) return;
   S.pushBusy = true; render();
@@ -1304,7 +1349,9 @@ async function notifyDue() {
     sent.push(key); lsSet(NKEY, sent.slice(-300));
     if (!(await claimKey(key))) continue; // server sudah mengirimkannya
     const body = k === 'task' ? 'Tugas' + (e.time ? ' · ' + fmtTime(e.time) : ' hari ini') : k === 'susulan' ? open + ' persiapan belum ditandai beres' : k === 'hari-h@0' ? 'Dimulai sekarang · ' + fmtTime(e.time) : k === 'hari-h' && e.time ? '1 jam lagi · ' + fmtTime(e.time) : rel(e.date) + ' · ' + fmtLong(e.date) + (e.time ? ' ' + fmtTime(e.time) : '');
-    await showNote('Ingetin: ' + e.title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: key });
+    const pp = e.person_id ? personById(e.person_id) : null;
+    const data = k === 'task' ? { kind: 'task', task: e._task, view: 'tugas' } : { kind: isBdayEv(e) && pp ? 'bday' : 'event', ev: e.id, name: pp ? pp.name : '', phone: pp && pp.phone ? pp.phone : '' };
+    await showNote('Ingetin: ' + e.title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: key, data });
   }
   lsSet(NKEY, sent.slice(-300));
 }
@@ -1513,7 +1560,15 @@ function renderSheet() {
   $('#sh').innerHTML = `<div class="backdrop" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${h({ quick: 'Tambah cepat', event: 'Detail acara', editEvent: 'Ubah acara', note: 'Catatan', person: 'Teman', invite: 'Undang teman', link: 'Hubungkan teman', group: 'Grup', today: 'Hari ini', task: 'Tugas', pushSetup: 'Siapkan notifikasi server', pin: 'PIN', search: 'Cari', monthPick: 'Pilih bulan', notif: 'Notifikasi' }[S.sheet.kind] || '')}" tabindex="-1" data-kind="${S.sheet.kind}">${body}</div>`;
 }
 
-const avatar = (p, size = 44) => `<span class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;${cs(p.color)}">${h((p.name || '?')[0].toUpperCase())}</span>`;
+const AVI = {"kucing": "<path d=\"M5 9l1-5 4 3h4l4-3 1 5v4a7 7 0 0 1-14 0z\"/><path d=\"M9.5 13h.01M14.5 13h.01M11 16.5h2\"/>", "anjing": "<path d=\"M7 5 3 7l2 6 2-1\"/><path d=\"M17 5l4 2-2 6-2-1\"/><path d=\"M7 5h10v8a5 5 0 0 1-10 0z\"/><path d=\"M10 10.5h.01M14 10.5h.01M11 14.5h2\"/>", "panda": "<circle cx=\"12\" cy=\"13\" r=\"7.5\"/><circle cx=\"5.5\" cy=\"6\" r=\"2.5\"/><circle cx=\"18.5\" cy=\"6\" r=\"2.5\"/><ellipse cx=\"9\" cy=\"12.5\" rx=\"1.4\" ry=\"2\"/><ellipse cx=\"15\" cy=\"12.5\" rx=\"1.4\" ry=\"2\"/><path d=\"M11 17h2\"/>", "kelinci": "<path d=\"M9.5 9V4a1.5 1.5 0 0 1 3 0v5M12 9V4a1.5 1.5 0 0 1 3 0v5\"/><circle cx=\"12\" cy=\"15\" r=\"6\"/><path d=\"M10 14h.01M14 14h.01M11 17h2\"/>", "burung": "<path d=\"M4 14c0-5 4-8 9-8a5 5 0 0 1 5 5l3 1-3 1v1a6 6 0 0 1-6 6H8\"/><path d=\"M8 20l-4 1 2-4\"/><path d=\"M14.5 10h.01\"/>", "ikan": "<path d=\"M6 12c3-4 6-6 10-6 3 0 5 3 6 6-1 3-3 6-6 6-4 0-7-2-10-6z\"/><path d=\"M6 12 2 8v8z\"/><path d=\"M17 11h.01\"/>", "kura": "<path d=\"M4 15a8 6.5 0 0 1 16 0z\"/><path d=\"M20 13h2l-1 3M7 15l-1 3M17 15l1 3\"/><path d=\"M9 10.5l3 4.5 3-4.5\"/>", "beruang": "<circle cx=\"6\" cy=\"6\" r=\"2.5\"/><circle cx=\"18\" cy=\"6\" r=\"2.5\"/><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><ellipse cx=\"12\" cy=\"15.5\" rx=\"2.6\" ry=\"2\"/><path d=\"M9.5 11h.01M14.5 11h.01\"/>", "rubah": "<path d=\"M4 4l4 6h8l4-6-1 9-7 8-7-8z\"/><path d=\"M10 13h.01M14 13h.01\"/>", "lebah": "<ellipse cx=\"12\" cy=\"14\" rx=\"5\" ry=\"6\"/><path d=\"M7.4 12h9.2M7.4 16h9.2M10 8 8.5 4.5M14 8l1.5-3.5\"/><path d=\"M7 11C4 10 3 7 5 6s4 2 4 4M17 11c3-1 4-4 2-5s-4 2-4 4\"/>", "kopi": "<path d=\"M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z\"/><path d=\"M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3\"/>", "boba": "<path d=\"M6 7h12l-1.5 14h-9z\"/><path d=\"M5 7h14M13 7l2-5\"/><path d=\"M10 17h.01M12 15h.01M14 18h.01M10.5 19.5h.01\"/>", "donat": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M7 8l1 1M16 7l-1 1M17 15.5l-1-.5M8 16.5l1-1\"/>", "pizza": "<path d=\"M12 21 3 5c6-3 12-3 18 0z\"/><path d=\"M4.5 8c5-2 10-2 15 0\"/><circle cx=\"10\" cy=\"11\" r=\"1\"/><circle cx=\"14\" cy=\"13.5\" r=\"1\"/>", "eskrim": "<path d=\"M8 11l4 10 4-10\"/><path d=\"M7 11a5 5 0 1 1 10 0z\"/>", "burger": "<path d=\"M4 11a8 6 0 0 1 16 0z\"/><path d=\"M3 14.5h18\"/><path d=\"M4 17h16v1a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z\"/>", "kue": "<path d=\"M4 21v-9h16v9z\"/><path d=\"M4 16c2 1.5 4 1.5 6 0s4-1.5 6 0 3 1.5 4 0M12 12V8M12 5h.01\"/>", "apel": "<path d=\"M12 7c-2-2-7-1.5-7 4 0 5 3 10 5 10 1 0 1.5-.6 2-.6s1 .6 2 .6c2 0 5-5 5-10 0-5.5-5-6-7-4z\"/><path d=\"M12 7c0-2 1-4 3-4\"/>", "semangka": "<path d=\"M3 8a9 9 0 0 0 18 0z\"/><path d=\"M6 9a6 6 0 0 0 12 0\"/><path d=\"M10 12h.01M14 12h.01M12 14h.01\"/>", "mie": "<path d=\"M3 11h18a9 9 0 0 1-18 0z\"/><path d=\"M8 11c0-3 1-5 3-6M12 11c0-3 2-6 6-7M7 4l10 4\"/>", "bola": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7l4 3-1.5 4.5h-5L8 10z\"/><path d=\"M12 3v4M16 10l4.5-1.5M14.5 14.5 17 19.5M9.5 14.5 7 19.5M8 10 3.5 8.5\"/>", "gitar": "<path d=\"M14 10 20 4M18 2l4 4\"/><path d=\"M10.5 8.5a4 4 0 0 0-5.6 1.2c-1 1.4-.4 2.6-1.4 3.6s-1 3.6 1.4 5.3 4.4 1.7 5.3.6 2.2-.4 3.6-1.4a4 4 0 0 0 1.2-5.6z\"/><circle cx=\"10\" cy=\"14\" r=\"1.5\"/>", "buku": "<path d=\"M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z\"/><path d=\"M4 19.5A2.5 2.5 0 0 1 6.5 17H20\"/>", "kamera": "<path d=\"M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z\"/><circle cx=\"12\" cy=\"13\" r=\"4\"/>", "game": "<path d=\"M7 7h10a5 5 0 0 1 5 5v3a3 3 0 0 1-5.3 2l-1.2-1.5h-7L7.3 17A3 3 0 0 1 2 15v-3a5 5 0 0 1 5-5z\"/><path d=\"M7 10v4M5 12h4M15 11h.01M17.5 13h.01\"/>", "sepeda": "<circle cx=\"5.5\" cy=\"16\" r=\"3.5\"/><circle cx=\"18.5\" cy=\"16\" r=\"3.5\"/><path d=\"M5.5 16 9 9h7l2.5 7M12 16l4-7M8 6h3M15 6h2l-1 3\"/>", "headphone": "<path d=\"M3 18v-6a9 9 0 0 1 18 0v6\"/><path d=\"M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z\"/>", "palet": "<path d=\"M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z\"/><circle cx=\"7.5\" cy=\"11\" r=\"1\"/><circle cx=\"10\" cy=\"7\" r=\"1\"/><circle cx=\"15\" cy=\"7.5\" r=\"1\"/>", "barbel": "<path d=\"M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12\"/>", "mikrofon": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8\"/>", "bunga": "<circle cx=\"12\" cy=\"9\" r=\"2\"/><circle cx=\"12\" cy=\"5\" r=\"2\"/><circle cx=\"16\" cy=\"9\" r=\"2\"/><circle cx=\"12\" cy=\"13\" r=\"2\"/><circle cx=\"8\" cy=\"9\" r=\"2\"/><path d=\"M12 15v7M12 19c-2 0-3-1-4-2M12 18c2 0 3-1 4-2\"/>", "daun": "<path d=\"M5 19C5 10 10 4 20 4c0 10-6 15-15 15z\"/><path d=\"M5 19 14 10\"/>", "matahari": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/>", "bulan": "<path d=\"M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z\"/>", "gunung": "<path d=\"M2 20 9 7l4 6 3-4 6 11z\"/><path d=\"M7.5 10 9 11l1.5-1\"/>", "ombak": "<path d=\"M2 7c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0\"/>", "pohon": "<path d=\"M12 22v-6\"/><path d=\"M12 2 5 12h4l-3 4h12l-3-4h4z\"/>", "awan": "<path d=\"M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z\"/>", "kaktus": "<path d=\"M9 21V6a3 3 0 0 1 6 0v15M9 13H7a2 2 0 0 1-2-2V8M15 11h2a2 2 0 0 0 2-2V6M6 21h12\"/>", "pelangi": "<path d=\"M2 18a10 10 0 0 1 20 0M6 18a6 6 0 0 1 12 0M10 18a2 2 0 0 1 4 0\"/>", "roket": "<path d=\"M12 2c3 2 5 6 5 10l-2 4H9l-2-4c0-4 2-8 5-10z\"/><circle cx=\"12\" cy=\"9\" r=\"2\"/><path d=\"M9 16l-3 3 1-5M15 16l3 3-1-5M10 19h4l-2 3z\"/>", "mahkota": "<path d=\"M3 8l4 4 5-7 5 7 4-4-2 11H5z\"/><path d=\"M5 19h14\"/>", "hati": "<path d=\"M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z\"/>", "bintang": "<path d=\"M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z\"/>", "petir": "<path d=\"M13 2 4 14h7l-1 8 9-12h-7z\"/>", "payung": "<path d=\"M3 12a9 9 0 0 1 18 0z\"/><path d=\"M12 12v7a2 2 0 0 0 4 0M12 3V2\"/>", "jangkar": "<circle cx=\"12\" cy=\"5\" r=\"2\"/><path d=\"M12 7v14M8 11h8M4 14a8 8 0 0 0 16 0\"/>", "berlian": "<path d=\"M6 3h12l3 6-9 12L3 9z\"/><path d=\"M3 9h18M9 3l3 18 3-18\"/>", "lampu": "<path d=\"M9 18h6M10 21h4\"/><path d=\"M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z\"/>", "pesawat": "<path d=\"M22 2 11 13M22 2l-7 20-4-9-9-4z\"/>"};
+const AVCATS = [["Hewan", ["kucing", "anjing", "panda", "kelinci", "burung", "ikan", "kura", "beruang", "rubah", "lebah"]], ["Makanan & minuman", ["kopi", "boba", "donat", "pizza", "eskrim", "burger", "kue", "apel", "semangka", "mie"]], ["Hobi", ["bola", "gitar", "buku", "kamera", "game", "sepeda", "headphone", "palet", "barbel", "mikrofon"]], ["Alam", ["bunga", "daun", "matahari", "bulan", "gunung", "ombak", "pohon", "awan", "kaktus", "pelangi"]], ["Benda", ["roket", "mahkota", "hati", "bintang", "petir", "payung", "jangkar", "berlian", "lampu", "pesawat"]]];
+const avSvg = (k, sz, w = 2) => `<svg aria-hidden="true" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${AVI[k]}</svg>`;
+const friendAv = (uidv) => { const f = (S.data.friends || []).find((x) => x.id === uidv); return f ? f.avatar || '' : ''; };
+const myAvatar = () => (S.me && S.me.avatar) || lsGet('ingetin:myAv', '');
+const myColor = () => lsGet('ingetin:myColor', 'blue');
+// ikon: pilihanmu untuk teman ini > ikon pilihan teman itu sendiri > inisial
+const avIcon = (p) => (p.avatar && AVI[p.avatar] ? p.avatar : p.linked_user_id && AVI[friendAv(p.linked_user_id)] ? friendAv(p.linked_user_id) : p.uid && AVI[friendAv(p.uid)] ? friendAv(p.uid) : '');
+const avatar = (p, size = 44) => { const k = avIcon(p); return `<span class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;${cs(p.color)}">${k ? avSvg(k, Math.round(size * 0.56), size < 30 ? 2.4 : 2) : h((p.name || '?')[0].toUpperCase())}</span>`; };
 function evRow(e, showDate = true) {
   const i = evInfo(e), d = pd(e.date), prog = checkProg(e);
   const age = ageOn(e);
@@ -1674,6 +1729,21 @@ function searchResults(s) {
 }
 const BRIEF_DEF = { on: true, time: '07:00', today: true, tomorrow: true, prep: true, bday: true, hol: false };
 const briefCfg = () => ({ ...BRIEF_DEF, ...lsGet('ingetin:brief', {}) });
+// ringkasan mingguan: dikirim server (hari & jam pilihan), isinya 7 hari mulai besok
+const WEEK_DEF = { on: true, day: 0, time: '19:00' };
+const weeklyCfg = () => ({ ...WEEK_DEF, ...lsGet('ingetin:weekly', {}) });
+const HARI_P = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const isBdayEv = (e) => e.kind === 'ultah' || (e.repeat === 'yearly' && /ultah|ulang tahun|birthday/i.test(e.title));
+function weekData() {
+  const a = ymd(addDays(todayD(), 1)), z = ymd(addDays(todayD(), 7));
+  const evs = expand(a, z), days = {};
+  for (let i = 1; i <= 7; i++) days[ymd(addDays(todayD(), i))] = { evs: [], tasks: [] };
+  for (const e of evs) days[e.date] && days[e.date].evs.push(e);
+  const tasks = taskItems().filter((x) => x.src === 'task' && !x.done && x.who !== 'grup' && x.due && x.due <= z);
+  const late = tasks.filter((x) => x.due < a);
+  for (const x of tasks) if (days[x.due]) days[x.due].tasks.push(x);
+  return { a, z, days, late, nb: evs.filter(isBdayEv).length, ne: evs.filter((e) => !isBdayEv(e)).length, nt: tasks.length };
+}
 function buildBrief() {
   const c = briefCfg(), t = todayD(), td = ymd(t), tm = ymd(addDays(t, 1));
   const today = c.today ? eventsOn(td) : [], tomorrow = c.tomorrow ? eventsOn(tm) : [];
@@ -1804,7 +1874,7 @@ const isAkuNote = (n) => !n.person_id;
 const akuPinned = (n) => n.kind === 'aku-pin';
 const akuNotes = () => S.data.notes.filter(isAkuNote).sort((a, b) => akuPinned(b) - akuPinned(a) || (b.created_at || '').localeCompare(a.created_at || ''));
 const akuInitial = () => ((S.me && S.me.name) || 'Aku').trim()[0].toUpperCase();
-const akuAvatar = (sz) => avatar({ name: akuInitial(), color: 'blue' }, sz);
+const akuAvatar = (sz) => avatar({ name: akuInitial(), color: myColor(), avatar: myAvatar() }, sz);
 const akuWhen = (n) => { if (!n.created_at) return ''; const d = ymd(new Date(n.created_at)), t = new Date(n.created_at); return d === todayS() ? 'Hari ini · ' + fmtTime(String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0')) : diffDays(todayS(), d) === 1 ? 'Kemarin' : fmtShort(d); };
 function akuCard() {
   const all = akuNotes(), pins = all.filter(akuPinned).length;
@@ -1823,7 +1893,7 @@ function akuNoteCard(n) {
 function akuDetail(wide) {
   const all = akuNotes(), f = S.akuF || 'all', pins = all.filter(akuPinned);
   const head = `${wide ? '' : `<button type="button" class="btn ghost" style="align-self:flex-start" data-act="backList">${ic('left', 18, 2.2)}Semua teman</button>`}
-  <div class="fr-head">${akuAvatar(72)}<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0"><h2>Aku</h2><span class="pill" style="${cs('gray')};align-self:flex-start">${ic('lock', 13, 2.2)}Catatan pribadi · hanya kamu</span></div></div>`;
+  <div class="fr-head"><button type="button" class="av-edit" data-act="editAv" data-id="me" aria-label="Ganti ikon kamu">${akuAvatar(72)}<span class="av-pen">${ic('edit', 13, 2.4)}</span></button><div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0"><h2>Aku</h2><span class="pill" style="${cs('gray')};align-self:flex-start">${ic('lock', 13, 2.2)}Catatan pribadi · hanya kamu</span></div></div>`;
   if (notesLocked()) return head + `<section class="card">${lockedCard(all.length + ' catatan pribadi disembunyikan.')}</section>`;
   const chip = (k, l, n) => `<button type="button" role="radio" aria-checked="${f === k}" class="tchip2 ${f === k ? 'on' : ''}" data-act="akuF" data-f="${k}">${l} <span class="fc-n">${n}</span></button>`;
   const rest = all.filter((n) => !akuPinned(n)), td = todayS(), wk = ymd(addDays(todayD(), -7));
@@ -1873,7 +1943,7 @@ function personDetail(p, wide) {
   const c = pair(p.color);
   const ptk = taskItems().filter((x) => x.src === 'task' && !x.done && ((p.linked_user_id && asgOf(x.t).includes(p.linked_user_id)) || pplOf(x.t).includes(p.id) || (x.who === 'dari' && x.t.owner_id === p.linked_user_id))).sort(byDue);
   return `${wide ? '' : `<button type="button" class="btn ghost" style="align-self:flex-start" data-act="backList">${ic('left', 18, 2.2)}Semua teman</button>`}
-  <div class="fr-head">${avatar(p, 72)}<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0"><h2>${h(p.name)}</h2>
+  <div class="fr-head"><button type="button" class="av-edit" data-act="editAv" data-id="${h(p.id)}" aria-label="Ganti ikon ${h(p.name)}">${avatar(p, 72)}<span class="av-pen">${ic('edit', 13, 2.4)}</span></button><div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0"><h2>${h(p.name)}</h2>
     ${p.linked_user_id ? `<span class="pill" style="${cs('green')};align-self:flex-start">${ic('check', 14, 2.4)}Terhubung · saling berbagi kalender</span>` : `<span class="pill" style="${cs('gray')};align-self:flex-start">${ic('lock', 13, 2.2)}Catatan pribadi</span>`}
     ${(() => { const nb = nextBday(p.id); if (!nb) return `<button type="button" class="btn ghost" style="align-self:flex-start;min-height:32px;padding:0" data-act="editPerson" data-id="${h(p.id)}">${ic('cake', 16)}&nbsp;Tambah ulang tahun</button>`; const d = pd(nb.date), n = diffDays(nb.date, todayS()), age = ageOn(nb); return `<span class="bday">${ic('cake', 16)}${d.getDate()} ${BULAN[d.getMonth()]}${age > 0 ? ' · ke-' + age : ''} · ${n === 0 ? 'hari ini!' : n === 1 ? 'besok' : n + ' hari lagi'}</span>`; })()}
   </div><button type="button" class="icon-btn" data-act="editPerson" data-id="${h(p.id)}" aria-label="Ubah ${h(p.name)}">${ic('edit', 18)}</button></div>
@@ -1927,6 +1997,7 @@ function vPengaturan() {
   const back = (t) => `<button type="button" class="btn ghost set-back" data-act="setBack">${ic('left', 20, 2.2)}Pengaturan</button><div class="page-h" style="margin-top:2px"><h1>${t}</h1></div>`;
   const pg = S.setPage;
   if (pg === 'akun') return back('Akun &amp; sinkronisasi') + `<div class="settings"><section class="card">${acct}</section>
+      <section class="card"><button type="button" class="aku-top" data-act="editAv" data-id="me">${akuAvatar(46)}<span style="flex:1;display:flex;flex-direction:column"><b>Ikon kamu</b><small class="muted" style="font-size:13px">${myAvatar() ? 'Ketuk untuk mengganti' : 'Pilih ikon supaya teman mudah mengenalimu'}</small></span>${ic('right', 18, 2.2)}</button></section>
       ${hasCfg() && lsGet(CKEY, {}).supabaseUrl ? `<button type="button" class="btn ghost" style="align-self:flex-start" data-act="clearCfg">Putuskan sambungan Supabase di perangkat ini</button>` : ''}</div>`;
   if (pg === 'tampilan') {
     const tile = ([k, t]) => `<label class="theme"><input type="radio" name="theme" value="${k}" data-chg="theme" ${themeK === k ? 'checked' : ''}><span><i style="background:${t.p}"></i><i style="background:${t.l}"></i><b>${t.n}</b></span></label>`;
@@ -1960,7 +2031,13 @@ function vPengaturan() {
       <span class="flabel">Isi ringkasan</span>
       <div class="stack" style="gap:2px">${[['today', 'Acara hari ini'], ['tomorrow', 'Acara besok'], ['prep', 'Persiapan yang belum beres'], ['bday', 'Ulang tahun 7 hari ke depan'], ['hol', 'Libur nasional terdekat']].map(([k, l]) => `<label class="opt"><input type="checkbox" data-chg="briefOpt" value="${k}" ${bc[k] ? 'checked' : ''}>${l}</label>`).join('')}</div>
       <button type="button" class="btn" style="align-self:flex-start" data-act="briefTest">${ic('bell', 16)}Kirim contoh sekarang</button>
-      <p>Notifikasi terkirim kalau Ingetin masih berjalan di latar saat jamnya tiba. Kalau tidak, kartunya tetap muncul di atas Kalender saat dibuka.</p>` : ''}</section></div>`;
+      <p>Notifikasi terkirim kalau Ingetin masih berjalan di latar saat jamnya tiba. Kalau tidak, kartunya tetap muncul di atas Kalender saat dibuka.</p>` : ''}</section>
+      ${(() => { const w = weeklyCfg(); return `<section class="card">
+      <label class="sw"><span style="flex-direction:row;align-items:center;gap:12px"><span class="sun-i" style="background:#E6ECFF;color:#1E3FB8">${ic('cal', 22)}</span><span style="display:flex;flex-direction:column"><b>Ringkasan mingguan</b><small>Acara, ulang tahun &amp; tugas 7 hari ke depan</small></span></span><input type="checkbox" role="switch" data-chg="weeklyOn" ${w.on ? 'checked' : ''}></label>
+      ${w.on ? `<span class="flabel">Hari</span><div class="brief-times">${[0, 5, 6].map((d) => `<button type="button" class="${w.day === d ? 'on' : ''}" aria-pressed="${w.day === d}" data-act="weeklyDay" data-d="${d}">${HARI_P[d]}</button>`).join('')}</div>
+      <span class="flabel">Jam</span><div class="brief-times">${['18:00', '19:00', '20:00'].map((t) => `<button type="button" class="${w.time === t ? 'on' : ''}" aria-pressed="${w.time === t}" data-act="weeklyTime" data-t="${t}">${fmtTime(t)}</button>`).join('')}</div>
+      <button type="button" class="btn" style="align-self:flex-start" data-act="openPekan">${ic('cal', 16)}Lihat ringkasan minggu depan</button>
+      <p>Dikirim dari server, jadi tetap muncul walau Ingetin ditutup (butuh "Notifikasi walau aplikasi ditutup" aktif). Kalau 7 hari ke depan kosong, tidak dikirim.</p>` : ''}</section>`; })()}</div>`;
   if (pg === 'privasi') return back('Privasi &amp; PIN') + `<div class="settings"><section class="card">
       <label class="sw"><span><b>Kunci catatan teman dengan PIN</b><small>“Yang harus diingat” &amp; “Pernah cerita” butuh PIN 4 angka. Kalender dan acara tetap terbuka.</small></span><input type="checkbox" role="switch" data-chg="pinToggle" ${pinSet() ? 'checked' : ''}></label>
       ${pinSet() ? `<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" data-act="pinChange">Ganti PIN</button>${notesLocked() ? `<button type="button" class="btn" data-act="unlock">Buka sekarang</button>` : `<button type="button" class="btn" data-act="lockNow">${ic('lock', 16)}Kunci sekarang</button>`}</div>` : ''}
@@ -1982,7 +2059,7 @@ function vPengaturan() {
   return `<div class="page-h"><h1>Pengaturan</h1></div><div class="settings">${prof}
     ${group('Akun', [S.mode === 'cloud' ? `<button type="button" class="set-row" data-act="invite"><span class="set-i" style="${cs('blue')}">${ic('people', 18)}</span><span class="set-l">Teman terhubung</span><span class="set-v">${S.data.friends.length} teman</span>${ic('right', 18, 2.2)}</button>` : row('akun', 'people', '#DBEAFE', '#1E40AF', 'Akun &amp; teman', hasCfg() ? 'Belum masuk' : 'Offline')])}
     ${group('Umum', [row('tampilan', 'palette', 'var(--p-l)', 'var(--p-d)', 'Tampilan', modeL + ' · ' + h(themeOf(themeK).n)), row('libur', 'cal', '#FEE2E2', '#B91C1C', 'Libur nasional', showHol() ? 'Tampil' : 'Disembunyikan')])}
-    ${group('Pengingat', [row('notif', 'bell', '#FEF3C7', '#92400E', 'Notifikasi', notifV), row('brief', 'sun', '#FFF4D6', '#B45309', 'Ringkasan pagi', bc.on ? fmtTime(bc.time) : 'Mati')])}
+    ${group('Pengingat', [row('notif', 'bell', '#FEF3C7', '#92400E', 'Notifikasi', notifV), row('brief', 'sun', '#FFF4D6', '#B45309', 'Ringkasan pagi & mingguan', bc.on ? fmtTime(bc.time) : 'Mati')])}
     ${group('Lainnya', [row('privasi', 'lock', '#EDE9FE', '#5B21B6', 'Privasi &amp; PIN', pinSet() ? (notesLocked() ? 'Terkunci' : 'Terbuka') : 'Mati'), row('data', 'db', 'var(--soft)', 'var(--mu2)', 'Data &amp; cadangan', ''), row('', 'info', 'var(--soft)', 'var(--mu2)', 'Tentang', 'Versi ' + APP_VERSION.split(' ')[0])])}
   </div>`;
 }
@@ -2001,8 +2078,8 @@ function groupMembers(g) {
 const groupSize = (g) => 1 + (g.members || []).filter((u) => u !== g.owner_id).length + (g.member_people || []).length;
 const groupTasks = (gid) => taskItems().filter((x) => x.src === 'task' && x.t.group_id === gid);
 function groupAvatars(g, n = 4) {
-  const ms = groupMembers(g); const ps = ms.map((m) => m.person || { name: m.name, color: 'gray' });
-  if (g.owner_id === myId() || !g.owner_id) ps.unshift(S.me ? { name: S.me.name || 'Kamu', color: 'blue' } : { name: 'Kamu', color: 'blue' });
+  const ms = groupMembers(g); const ps = ms.map((m) => m.person || { name: m.name, color: 'gray', uid: m.uid });
+  if (g.owner_id === myId() || !g.owner_id) ps.unshift({ name: (S.me && S.me.name) || 'Kamu', color: myColor(), avatar: myAvatar() });
   return `<span class="tk-av">${ps.slice(0, n).map((p) => avatar(p, 26)).join('')}${ps.length > n ? `<span class="tk-more">+${ps.length - n}</span>` : ''}</span>`;
 }
 function groupCards() {
@@ -2025,7 +2102,7 @@ function groupDetail(g) {
     <div class="row2"><button type="button" class="btn pri" data-act="groupTask" data-id="${h(g.id)}">${ic('tasks', 17)}+ Tugas grup</button><button type="button" class="btn out" data-act="muteGroup" data-id="${h(g.id)}">${isMuted(g.id) ? '🔔 Nyalakan kabar' : '🔕 Bisukan kabar'}</button></div>
     <section class="stack" style="gap:8px"><div class="tk-gh"><h2 style="font-size:16px">Tugas grup</h2><span class="tk-n">${ts.length}</span></div>${ts.length ? ts.map(taskRow).join('') : '<p class="muted" style="font-size:13px;margin:0">Belum ada tugas. Tugas grup bisa dilihat semua anggota, tapi hanya yang dititipi yang mengerjakan.</p>'}</section>
     <section class="card"><b>Anggota</b><div class="stack" style="gap:8px;margin-top:10px">
-      ${(mine ? [{ name: 'Kamu (pembuat)', person: { name: S.me ? S.me.name || 'Kamu' : 'Kamu', color: 'blue' } }] : []).concat(groupMembers(g)).map((m) => `<div class="gr-m">${m.person ? avatar(m.person, 32) : avatar({ name: m.name, color: 'gray' }, 32)}<span>${h(m.name)}</span>${m.wait ? '<em class="tk-wait">belum gabung</em>' : ''}</div>`).join('')}</div></section>
+      ${(mine ? [{ name: 'Kamu (pembuat)', person: { name: S.me ? S.me.name || 'Kamu' : 'Kamu', color: myColor(), avatar: myAvatar() } }] : []).concat(groupMembers(g)).map((m) => `<div class="gr-m">${m.person ? avatar(m.person, 32) : avatar({ name: m.name, color: 'gray' }, 32)}<span>${h(m.name)}</span>${m.wait ? '<em class="tk-wait">belum gabung</em>' : ''}</div>`).join('')}</div></section>
   </div>`;
 }
 async function claimTask(x) {
@@ -2056,7 +2133,7 @@ function chatList(tid) {
     const tm = c.created_at ? new Date(c.created_at).toTimeString().slice(0, 5).replace(':', '.') : '';
     if (c.kind === 'sys') return dh + `<div class="cm-sys">${h(c.text)} · ${tm}</div>`;
     const me = c.author === myId();
-    return dh + `<div class="cm ${me ? 'me' : ''} ${c._pending ? 'pending' : ''}">${me ? '' : `<b>${h(userName(c.author))}</b>`}<span>${h(c.text)}</span><small>${c._pending ? 'mengirim…' : tm}</small></div>`;
+    return dh + `<div class="cm ${me ? 'me' : ''} ${c._pending ? 'pending' : ''}">${me ? '' : `<b class="cm-who">${avatar(personOfUser(c.author) || { name: userName(c.author), color: 'gray', uid: c.author }, 20)}${h(userName(c.author))}</b>`}<span>${h(c.text)}</span><small>${c._pending ? 'mengirim…' : tm}</small></div>`;
   }).join('');
 }
 function chatBox(t, ro) {
@@ -2181,7 +2258,7 @@ function taskRow(x) {
   if (x.who === 'grup' && hasWho(x.t)) meta.push(`<span>dikerjakan ${h(asgNames(x.t))}</span>`);
   if (x.src === 'task' && x.done && x.t.done_by && x.t.done_by !== myId()) meta.push(`<span>dikerjakan ${h(userName(x.t.done_by))}</span>`);
   const canClaim = x.src === 'task' && !x.done && x.t.group_id && !hasWho(x.t) && x.t.owner_id !== myId() && S.mode === 'cloud';
-  const avs = x.who === 'grup' ? asgOf(x.t).map((u) => personOfUser(u) || { name: userName(u), color: 'gray' }) : x.who === 'titip' ? [...asgOf(x.t).map((u) => personOfUser(u) || { name: userName(u), color: 'gray' }), ...pplOf(x.t).map((id) => ({ ...(personById(id) || { name: '?', color: 'gray' }), _wait: true }))] : x.who === 'dari' ? [personOfUser(x.t.owner_id) || { name: userName(x.t.owner_id), color: 'gray' }] : [];
+  const avs = x.who === 'grup' ? asgOf(x.t).map((u) => personOfUser(u) || { name: userName(u), color: 'gray', uid: u }) : x.who === 'titip' ? [...asgOf(x.t).map((u) => personOfUser(u) || { name: userName(u), color: 'gray', uid: u }), ...pplOf(x.t).map((id) => ({ ...(personById(id) || { name: '?', color: 'gray' }), _wait: true }))] : x.who === 'dari' ? [personOfUser(x.t.owner_id) || { name: userName(x.t.owner_id), color: 'gray' }] : [];
   const unread = x.src === 'task' ? chatUnread(x.t.id) : 0, nmsg = x.src === 'task' ? chatOf(x.t.id).filter((c) => c.kind !== 'sys').length : 0;
   const cl = x.src === 'task' ? x.t.checklist || [] : [];
   if (cl.length) { const cd = cl.filter((y) => y.done).length; meta.push(`<span class="tk-m ${cd === cl.length ? 'tk-cl-ok' : ''}">${ic('list', 13, 2.2)}${cd}/${cl.length}</span>`); }
@@ -2249,7 +2326,7 @@ function taskFields(t, s, ro) {
       <small class="muted" style="font-size:12px">Semua anggota grup bisa <b>melihat</b> tugas ini. Yang mengerjakan tetap hanya yang dititipi. Kosongkan "Titip ke" supaya anggota bisa <b>Ambil</b> sendiri.</small>`;
   const tto = asgOf(t), tpp = pplOf(t);
   const chipP = (p, val, on, wait) => `<label class="pchip"><input type="checkbox" name="tto" value="${h(val)}" ${on ? 'checked' : ''} ${ro ? 'disabled' : ''}><span>${avatar(p, 24)}${h(p.name)}${wait ? '<em class="tk-wait">belum gabung</em>' : ''}</span></label>`;
-  const meChip = S.mode === 'cloud' ? `<label class="pchip"><input type="checkbox" name="tto" value="u:${h(myId())}" ${tto.includes(myId()) ? 'checked' : ''} ${ro ? 'disabled' : ''}><span>${avatar({ name: (S.me && S.me.name) || 'Aku', color: 'blue' }, 24)}Aku sendiri</span></label>` : '';
+  const meChip = S.mode === 'cloud' ? `<label class="pchip"><input type="checkbox" name="tto" value="u:${h(myId())}" ${tto.includes(myId()) ? 'checked' : ''} ${ro ? 'disabled' : ''}><span>${avatar({ name: (S.me && S.me.name) || 'Aku', color: myColor(), avatar: myAvatar() }, 24)}Aku sendiri</span></label>` : '';
   const toBody = `<div class="pchips">${meChip}${fr.map((p) => chipP(p, 'u:' + p.linked_user_id, tto.includes(p.linked_user_id), false)).join('')}${manual.map((p) => chipP(p, 'p:' + p.id, tpp.includes(p.id), true)).join('')}</div>
       <small class="muted" style="font-size:12px">Bisa pilih lebih dari satu. <b>Cukup salah satu</b> yang mengerjakan. Teman yang <b>belum gabung</b> belum dapat notifikasi — tugasnya otomatis terkirim begitu kamu menghubungkannya ke akun mereka.</small>`;
   const v = tkVals(t);
@@ -2319,6 +2396,7 @@ const taskDays = (key) => taskItems().filter((x) => x.due === key);
 const VIEWS = { kalender: vKalender, minggu: vMinggu, tugas: vTugas, teman: vTeman, pengaturan: vPengaturan };
 
 function render() {
+  widgetSync();
   const main = $('#main'); const st = main ? main.scrollTop : 0;
   const active = document.activeElement && document.activeElement.id;
   $('#app').innerHTML = renderShell();
@@ -2379,7 +2457,7 @@ const shareBox = (ids) => {
   if (!fr.length) return `<div class="share-box"><span class="flabel">Bagikan ke</span><p class="muted" style="margin:0;font-size:13px">Belum ada teman terhubung. <button type="button" class="btn ghost" style="min-height:30px;padding:0" data-act="invite">Undang teman</button></p></div>`;
   const sel = new Set(ids || []);
   return `<div class="share-box"><div class="sec-h"><span class="flabel">Bagikan ke <span class="muted" style="font-weight:600">(opsional)</span></span><button type="button" class="btn ghost" style="min-height:30px;padding:0" data-act="shareAll">${sel.size === fr.length ? 'Kosongkan' : 'Pilih semua'}</button></div>
-    <div class="pchips">${fr.map((f) => { const p = S.data.people.find((x) => x.linked_user_id === f.id) || { color: 'gray' }; return `<label class="pchip multi"><input type="checkbox" name="shareTo" value="${h(f.id)}" data-chg="shareTo" ${sel.has(f.id) ? 'checked' : ''}><span><i style="${cs(p.color)}">${h((f.name || '?')[0].toUpperCase())}</i>${h(f.name)}</span></label>`; }).join('')}</div>
+    <div class="pchips">${fr.map((f) => { const p = S.data.people.find((x) => x.linked_user_id === f.id) || { color: 'gray', uid: f.id }; return `<label class="pchip multi"><input type="checkbox" name="shareTo" value="${h(f.id)}" data-chg="shareTo" ${sel.has(f.id) ? 'checked' : ''}><span><i style="${cs(p.color)}">${h((f.name || '?')[0].toUpperCase())}</i>${h(f.name)}</span></label>`; }).join('')}</div>
     ${(S.data.groups || []).length ? `<div class="share-grp"><span class="muted" style="font-size:12px;font-weight:700">Grup:</span>${S.data.groups.map((g) => `<button type="button" class="chipbtn" data-act="shareGroup" data-id="${h(g.id)}">👥 ${h(g.name)}</button>`).join('')}</div>` : ''}
     <small class="muted share-hint">${sel.size ? 'Hanya teman yang dipilih yang bisa melihat acara ini.' : 'Tidak ada yang dipilih: acara ini hanya untukmu.'}</small></div>`;
 };
@@ -2502,6 +2580,35 @@ const SHEETS = {
         <div class="row2"><button type="button" class="btn" data-act="closeSheet">Batal</button><button type="submit" class="btn pri">Simpan</button></div>
       </form></div>`;
   },
+  pekan() {
+    const w = weekData(), wc = weeklyCfg();
+    const dayBlock = (d, v) => {
+      if (!v.evs.length && !v.tasks.length) return '';
+      const dd = pd(d);
+      return `<div class="wk-day"><div class="wk-d"><small>${HARI3[dd.getDay()]}</small><b>${dd.getDate()}</b></div><div class="wk-l">${v.evs.map((e) => evRow(e, false)).join('')}${v.tasks.map((x) => `<button type="button" class="ev" data-act="tOpen" data-k="${h(x.k)}"><span class="evbar" style="background:#C2410C"></span><span class="ev-t"><b>${h(x.title)}</b><span>Tugas${x.time ? ' · ' + fmtTime(x.time) : ''}${x.who === 'dari' ? ' · dari ' + h(userName(x.t.owner_id)) : x.who === 'titip' ? ' · ' + h(asgNames(x.t)) : ''}</span></span></button>`).join('')}</div></div>`;
+    };
+    const body = Object.entries(w.days).map(([d, v]) => dayBlock(d, v)).join('');
+    return `<div class="sh-body"><div class="sh-top"><div style="flex:1"><h2>Minggu depan</h2><small class="muted">${fmtShort(w.a)} – ${fmtShort(w.z)}</small></div><button type="button" class="icon-btn round" data-act="closeSheet" aria-label="Tutup">${ic('x', 18, 2.4)}</button></div>
+      <div class="wk-sum"><div style="background:#FFE4E6;color:#9F1239"><b>${w.nb}</b><small>ulang tahun</small></div><div style="background:var(--p-l);color:var(--p-d)"><b>${w.ne}</b><small>acara</small></div><div style="background:#FEF3C7;color:#92400E"><b>${w.nt}</b><small>tugas</small></div></div>
+      ${w.late.length ? `<p class="wk-late">${ic('clock', 15, 2.2)}${w.late.length} tugas sudah lewat tenggat. <button type="button" class="linkbtn" data-act="go" data-v="tugas">Lihat</button></p>` : ''}
+      ${body || `<div class="empty" style="padding:20px 8px">${ic('cal', 28, 1.6)}<b>Minggu depan masih kosong</b>Belum ada acara, ulang tahun, atau tugas.</div>`}
+      <button type="button" class="aku-top" style="border-top:1px solid var(--bd);padding-top:12px" data-act="goWeekly"><span style="flex:1;display:flex;flex-direction:column"><b>Ringkasan mingguan</b><small class="muted" style="font-size:12.5px">${wc.on ? 'Setiap ' + HARI_P[wc.day] + ' · ' + fmtTime(wc.time) : 'Mati'}</small></span>${ic('right', 18, 2.2)}</button></div>`;
+  },
+  avatar(s) {
+    const me = s.id === 'me', p = me ? null : personById(s.id);
+    if (!me && !p) return null;
+    if (s.av === undefined) { s.av = me ? myAvatar() : p.avatar || ''; s.col = me ? myColor() : p.color; s.cat = Math.max(0, AVCATS.findIndex(([, l]) => l.includes(s.av))); }
+    const nm = me ? (S.me && S.me.name) || 'Kamu' : p.name;
+    const prev = avatar({ name: nm, color: s.col, avatar: s.av }, 64);
+    const inherit = !me && !s.av && p.linked_user_id && AVI[friendAv(p.linked_user_id)];
+    return `<div class="sh-body"><div class="sh-top"><h2>${me ? 'Ikon kamu' : 'Ikon untuk ' + h(nm)}</h2><button type="button" class="icon-btn round" data-act="closeSheet" aria-label="Tutup">${ic('x', 18, 2.4)}</button></div>
+      <div class="avp-prev">${inherit ? avatar(p, 64) : prev}<div><b style="font-size:17px">${h(nm)}</b><div class="muted" style="font-size:13px;margin-top:2px">${me ? 'Terlihat oleh teman yang terhubung' : inherit ? 'Memakai ikon pilihan ' + h(nm) + ' sendiri' : 'Hanya terlihat olehmu'}</div></div></div>
+      <div><span class="flabel">Warna</span><div class="avp-cols" role="group" aria-label="Warna">${NORMAL.map((c, i) => `<button type="button" style="background:${c}" aria-label="Warna ${i + 1}" aria-pressed="${s.col === c}" data-act="avCol" data-c="${c}"></button>`).join('')}</div></div>
+      <div class="avp-tabs" role="group" aria-label="Kategori ikon">${AVCATS.map(([c], i) => `<button type="button" aria-pressed="${s.cat === i}" data-act="avCat" data-i="${i}">${h(c)}</button>`).join('')}</div>
+      <div class="avp-grid" role="group" aria-label="Ikon ${h(AVCATS[s.cat][0])}">${AVCATS[s.cat][1].map((k) => `<button type="button" aria-label="Ikon ${k}" aria-pressed="${s.av === k}" data-act="avPick" data-k="${k}">${avatar({ name: nm, color: s.col, avatar: k }, 46)}</button>`).join('')}</div>
+      <button type="button" class="btn ghost" style="align-self:flex-start" data-act="avPick" data-k="">${s.av ? 'Pakai inisial saja' : '✓ Memakai inisial'}</button>
+      <div class="row2"><button type="button" class="btn" data-act="closeSheet">Batal</button><button type="button" class="btn pri" data-act="avSave">Simpan</button></div></div>`;
+  },
   person(s) {
     const p = s.id ? personById(s.id) : { name: '', color: FRIEND_COLORS[S.data.people.length % FRIEND_COLORS.length] };
     if (!p) return null;
@@ -2509,6 +2616,7 @@ const SHEETS = {
       <form class="stack" data-form="person" style="gap:14px">
         <div class="field"><label for="pp-name">Nama</label><input id="pp-name" class="inp" name="name" required value="${h(p.name)}" autocomplete="off"></div>
         ${(() => { const be = s.id ? bdayEvent(s.id) : null; return `<div class="row2">${dateField('pp-bday', 'Tanggal ulang tahun', be ? be.date : '')}<div class="field"><label for="pp-by">Tahun lahir (opsional)</label><input class="inp" id="pp-by" name="birthYear" inputmode="numeric" maxlength="4" placeholder="mis. 1998" value="${h(be && be.birth_year ? be.birth_year : '')}" autocomplete="off"></div></div><small class="muted" style="font-size:12px;margin-top:-6px">Otomatis jadi acara ulang tahun setiap tahun. Tahun pada tanggal diabaikan.</small>`; })()}
+        <div class="field"><label for="pp-phone">Nomor WhatsApp (opsional)</label><input id="pp-phone" class="inp" name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="mis. 0812 3456 7890" value="${h(p.phone || '')}"><small class="muted" style="font-size:12px">Untuk tombol "Kirim ucapan" di notifikasi ulang tahun.</small></div>
         <fieldset style="border:none;padding:0;margin:0" class="field"><legend class="flabel" style="margin-bottom:8px">Warna di kalender</legend>
           <div class="swatches">${NORMAL.map((k, n) => `<label><input type="radio" name="color" value="${k}" ${p.color === k ? 'checked' : ''} aria-label="Warna ${n + 1}"><span style="background:${k}"></span></label>`).join('')}
             <label title="Warna sendiri"><input type="radio" name="color" value="custom" id="pp-custom-r" ${NORMAL.includes(p.color) ? '' : 'checked'} aria-label="Warna sendiri"><span id="pp-custom-sw" style="background:${NORMAL.includes(p.color) ? 'conic-gradient(#FFD6E0,#FFF1B8,#CFF2DC,#D3E9FF,#E7DAFF,#FFD6E0)' : pair(p.color)[0]}"></span></label>
@@ -2597,7 +2705,7 @@ const SHEETS = {
     return `<div class="sh-body"><div class="sh-top"><h2>Siapkan notifikasi server</h2><button type="button" class="icon-btn round" data-act="closeSheet" aria-label="Tutup">${ic('x', 18, 2.4)}</button></div>
       ${s.why === 'SERVER' ? `<div class="ps-warn">${ic('info', 18)}<span>Server notifikasi belum ditemukan. Ikuti langkah 2 dan 3 dulu.</span></div>` : s.why === 'SQL' ? `<div class="ps-warn">${ic('info', 18)}<span>Tabel notifikasi belum ada. Jalankan langkah 1 dulu.</span></div>` : '<p class="muted" style="margin:0">Cukup sekali. Setelah itu semua akun di Ingetin bisa memakainya.</p>'}
       <ol class="ps-list">
-        ${step(1, 'Jalankan SQL', 'Supabase › SQL Editor › New query › tempel › Run. Jalankan berurutan file yang belum pernah kamu jalankan (v3.1 → v3.3 → v3.7 → v3.8 → v4.1 → v4.2 → v4.3).', `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.1.sql">${ic('copy', 16)}SQL v3.1</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.3.sql">${ic('copy', 16)}SQL v3.3 (Tugas)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.7.sql">${ic('copy', 16)}SQL v3.7 (Obrolan)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.8.sql">${ic('copy', 16)}SQL v3.8 (Teman manual)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v4.1.sql">${ic('copy', 16)}SQL v4.1 (Grup)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v4.2.sql">${ic('copy', 16)}SQL v4.2</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v4.3.sql">${ic('copy', 16)}SQL v4.3 (Checklist)</button></div>`)}
+        ${step(1, 'Jalankan SQL', 'Supabase › SQL Editor › New query › tempel › Run. Jalankan berurutan file yang belum pernah kamu jalankan (v3.1 → v3.3 → v3.7 → v3.8 → v4.1 → v4.2 → v4.3 → v4.6).', `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.1.sql">${ic('copy', 16)}SQL v3.1</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.3.sql">${ic('copy', 16)}SQL v3.3 (Tugas)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.7.sql">${ic('copy', 16)}SQL v3.7 (Obrolan)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v3.8.sql">${ic('copy', 16)}SQL v3.8 (Teman manual)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v4.1.sql">${ic('copy', 16)}SQL v4.1 (Grup)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v4.2.sql">${ic('copy', 16)}SQL v4.2</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v4.3.sql">${ic('copy', 16)}SQL v4.3 (Checklist)</button><button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase-update-v4.6.sql">${ic('copy', 16)}SQL v4.6 (Ikon &amp; mingguan)</button></div>`)}
         ${step(2, 'Buat / perbarui Edge Function "push"', 'Supabase › Edge Functions › Deploy a new function › Via Editor. Beri nama <b>push</b>, hapus contoh kodenya, tempel kode ini, lalu Deploy. Sudah ada? Buka fungsi push › Code, ganti seluruh isinya dengan kode terbaru, lalu Deploy.', `<button type="button" class="btn ghost ps-btn" data-act="copyFile" data-f="supabase/functions/push/index.ts">${ic('copy', 16)}Salin kode fungsi</button>`)}
         ${step(3, 'Matikan "Verify JWT"', 'Buka fungsi push › Details. Matikan <b>Enforce JWT Verification</b> (atau Verify JWT), lalu Save.')}
         ${step(4, 'Nyalakan di sini', 'Kembali ke Pengaturan › Notifikasi, nyalakan <b>Notifikasi walau aplikasi ditutup</b>.')}
@@ -2678,7 +2786,7 @@ const SHEETS = {
           <div class="item" style="background:none;padding:2px 0"><span class="pill" style="${cs('gray')}">${ic('lock', 13, 2.4)}</span><span>Catatan tentang teman selalu pribadi</span></div></section>
         <form class="stack" data-form="acceptCode"><div class="field"><label for="iv-code">Punya kode undangan dari teman?</label><div style="display:flex;gap:8px"><input id="iv-code" class="inp" name="code" placeholder="Kode 8 huruf" autocomplete="off" autocapitalize="off"><button type="submit" class="btn">Gabung</button></div></div></form>
         <section class="stack"><h3 style="font-size:15px;font-weight:800">Teman terhubung</h3>
-          ${S.data.friends.length ? S.data.friends.map((f) => { const p = S.data.people.find((x) => x.linked_user_id === f.id) || { name: f.name, color: 'gray' }; return `<div class="item" style="background:none;padding:4px 0">${avatar(p, 38)}<span><b>${h(f.name)}</b></span><span class="pill" style="${cs('green')}">Sudah bergabung</span></div>`; }).join('') : '<p class="muted" style="margin:0;font-size:14px">Belum ada. Kirim link di atas ke temanmu.</p>'}</section>`;
+          ${S.data.friends.length ? S.data.friends.map((f) => { const p = S.data.people.find((x) => x.linked_user_id === f.id) || { name: f.name, color: 'gray', uid: f.id }; return `<div class="item" style="background:none;padding:4px 0">${avatar(p, 38)}<span><b>${h(f.name)}</b></span><span class="pill" style="${cs('green')}">Sudah bergabung</span></div>`; }).join('') : '<p class="muted" style="margin:0;font-size:14px">Belum ada. Kirim link di atas ke temanmu.</p>'}</section>`;
     }
     return `<div class="sh-body"><div class="sh-top"><h2>Ajak teman pakai Ingetin</h2><button type="button" class="icon-btn round" data-act="closeSheet" aria-label="Tutup">${ic('x', 18, 2.4)}</button></div>${body}</div>`;
   }
@@ -3029,6 +3137,29 @@ const A = {
     const old = await remove('notes', d.id); toast('Catatan dihapus', { label: 'Batalkan', fn: () => save('notes', old) });
   },
   invite() { openSheet('invite'); },
+  editAv(d) { openSheet('avatar', { id: d.id }); },
+  openPekan() { openSheet('pekan'); },
+  goWeekly() { closeSheet(); navPush(); S.view = 'pengaturan'; S.setPage = 'brief'; render(); },
+  weeklyDay(d) { const c = weeklyCfg(); c.day = +d.d; lsSet('ingetin:weekly', c); syncFriendRem(); render(); },
+  weeklyTime(d) { const c = weeklyCfg(); c.time = d.t; lsSet('ingetin:weekly', c); syncFriendRem(); render(); },
+  avCol(d) { S.sheet.col = d.c; renderSheet(); },
+  avCat(d) { S.sheet.cat = +d.i; renderSheet(); },
+  avPick(d) { S.sheet.av = d.k; renderSheet(); },
+  async avSave() {
+    const s = S.sheet;
+    if (s.id === 'me') {
+      lsSet('ingetin:myColor', s.col); lsSet('ingetin:myAv', s.av || '');
+      if (S.mode === 'cloud' && S.me) {
+        const { error } = await S.sb.from('profiles').update({ avatar: s.av || null }).eq('id', myId());
+        if (error) toast(/avatar/.test(error.message || '') ? 'Tersimpan di HP ini. Jalankan SQL v4.6 supaya teman bisa melihat ikonmu.' : 'Gagal: ' + error.message);
+        else S.me.avatar = s.av || null;
+      }
+    } else {
+      const p = personById(s.id); if (!p) return;
+      await save('people', { ...p, avatar: s.av || null, color: s.col });
+    }
+    closeSheet(); render(); toast('Ikon disimpan');
+  },
   async copyLink() { try { await navigator.clipboard.writeText(inviteLink()); toast('Link disalin'); } catch { toast('Tidak bisa menyalin. Tekan lama link untuk menyalin.'); } },
   async shareLink() { try { await navigator.share({ title: 'Ingetin', text: inviteMsg(), url: inviteLink() }); } catch {} },
   dismiss(d) { const l = lsGet(DKEY, []); l.push(d.key); lsSet(DKEY, l.slice(-500)); render(); },
@@ -3105,6 +3236,7 @@ const CHG = {
     const all = f.querySelector('[data-act=shareAll]'); if (all) all.textContent = ids.length === S.data.friends.length ? 'Kosongkan' : 'Pilih semua';
   },
   themeCustom(el) { lsSet('ingetin:theme', 'custom:' + el.value); applyTheme(); render(); },
+  weeklyOn(el) { const c = weeklyCfg(); c.on = el.checked; lsSet('ingetin:weekly', c); syncFriendRem(); render(); },
   briefOpt(el) { const c = briefCfg(); c[el.value] = el.checked; lsSet('ingetin:brief', c); syncFriendRem(); render(); },
   pinToggle(el) { if (el.checked) { el.checked = false; openSheet('pin', { mode: 'set', buf: '' }); } else { el.checked = true; openSheet('pin', { mode: 'verify', buf: '', next: 'off' }); } },
   mode(el) { lsSet('ingetin:mode', el.value); applyTheme(); render(); },
@@ -3282,7 +3414,7 @@ const FORMS = {
     const fd = new FormData(f), s = S.sheet;
     const base = s.id ? personById(s.id) : { id: uid(), linked_user_id: null };
     const col = fd.get('color') === 'custom' ? fd.get('customColor') : (fd.get('color') || NORMAL[8]);
-    const row = await save('people', { ...base, name: fd.get('name').trim(), color: col });
+    const row = await save('people', { ...base, name: fd.get('name').trim(), color: col, phone: (fd.get('phone') || '').replace(/[^\d+]/g, '') || null });
     const bd = fd.get('date'), by = parseInt(fd.get('birthYear'), 10), be = bdayEvent(row.id);
     if (bd) {
       const d0 = pd(bd), anchor = ymd(new Date(todayD().getFullYear(), d0.getMonth(), d0.getDate()));
@@ -3430,6 +3562,7 @@ async function boot() {
   if (inv) { lsSet(IKEY, inv); history.replaceState(null, '', location.pathname); }
   S.data = Local.load(); render();
   if (aksi === 'tambah') openSheet('quick', { text: '', parsed: null });
+  if (vw === 'pekan') setTimeout(() => openSheet('pekan'), 300);
   syncHolidays();
   if (hasCfg()) {
     try {
@@ -3487,13 +3620,14 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     reg.update().catch(() => {});
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   }).catch(() => {});
-  navigator.serviceWorker.addEventListener('message', (m) => { const id = m.data && m.data.openEv; if (id && getEv(id)) openSheet('event', { id }); if (m.data && m.data.openView && VIEWS[m.data.openView]) { navPush(); S.view = m.data.openView; render(); } });
+  navigator.serviceWorker.addEventListener('message', (m) => { const id = m.data && m.data.openEv; if (id && getEv(id)) openSheet('event', { id }); if (m.data && m.data.openView === 'pekan') openSheet('pekan'); else if (m.data && m.data.openView && VIEWS[m.data.openView]) { navPush(); S.view = m.data.openView; render(); } });
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded && !S.sheet) { reloaded = true; location.reload(); } });
 }
 // dibuka dari notifikasi aplikasi Android
 window.__ingetinOpen = (d, n = 0) => {
   d = d || {};
   if (d.ev) { if (getEv(d.ev)) { openSheet('event', { id: d.ev }); return; } if (n < 8) { setTimeout(() => window.__ingetinOpen(d, n + 1), 700); return; } }
+  if (d.view === 'pekan') { openSheet('pekan'); return; }
   if (d.view && VIEWS[d.view]) { navPush(); S.view = d.view; render(); }
 };
 boot();

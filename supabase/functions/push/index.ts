@@ -48,7 +48,7 @@ const at = (date: string, hh: number, mm: number, tz: number) => pd(date).getTim
 /* ---------- acara berulang (sama dengan aplikasi) ---------- */
 const REP = ['yearly', 'monthly', 'weekly', 'daily'];
 const isRec = (e: Ev) => !!(e.repeat && REP.includes(e.repeat));
-type Ev = { id: string; owner_id: string; title: string; date: string; time?: string | null; repeat?: string | null; reminders?: string[] | null; checklist?: { done?: boolean; skip?: boolean }[]; occ?: Record<string, { skip?: boolean; checklist?: { done?: boolean; skip?: boolean }[] }>; shared?: boolean; share_with?: string[] | null };
+type Ev = { id: string; owner_id: string; person_id?: string | null; kind?: string | null; title: string; date: string; time?: string | null; repeat?: string | null; reminders?: string[] | null; checklist?: { done?: boolean; skip?: boolean }[]; occ?: Record<string, { skip?: boolean; checklist?: { done?: boolean; skip?: boolean }[] }>; shared?: boolean; share_with?: string[] | null };
 export function occDates(b: Ev, a: string, z: string) {
   const out: string[] = []; const start = b.date; if (z < start) return out;
   const sd = pd(start), A = pd(a > start ? a : start), skip = b.occ || {};
@@ -67,7 +67,8 @@ export function occDates(b: Ev, a: string, z: string) {
 }
 const DAYS: Record<string, number> = { 'h-7': 7, 'h-3': 3, 'h-1': 1, 'hari-h': 0 };
 
-export type Note = { key: string; title: string; body: string; ev?: string; view?: string };
+export type Note = { key: string; title: string; body: string; ev?: string; view?: string; kind?: string; pid?: string; task?: string };
+const isBday = (e: Ev) => e.kind === 'ultah' || (e.repeat === 'yearly' && /ultah|ulang tahun|birthday/i.test(e.title));
 // Semua pengingat yang jatuh tempo antara (now - WINDOW) dan now untuk satu pengguna.
 export function dueFor(uid: string, events: Ev[], friendRem: Record<string, string[]>, tz: number, now: number): Note[] {
   const local = new Date(now + tz * 60000), today = ymd(local);
@@ -86,14 +87,14 @@ export function dueFor(uid: string, events: Ev[], friendRem: Record<string, stri
           if (b.time) { const [hh, mm] = b.time.split(':').map(Number); const t = at(d, hh, mm || 0, tz); times.push(['hari-h', t - 3600000, '1 jam lagi · ' + fmtTime(b.time)], ['hari-h@0', t, 'Dimulai sekarang · ' + fmtTime(b.time)]); }
           else times.push(['hari-h', at(d, 7, 0, tz), 'Hari ini · ' + fmtLong(d)]);
         } else times.push([k0, at(day, 19, 0, tz), rel(d, ymd(new Date(at(day, 19, 0, tz) + tz * 60000))) + ' · ' + fmtLong(d) + (b.time ? ' ' + fmtTime(b.time) : '')]);
-        for (const [k, t, body] of times) if (t > from && t <= now) out.push({ key: id + '|' + k + '|' + d, title: 'Ingetin: ' + b.title, body, ev: id });
+        for (const [k, t, body] of times) if (t > from && t <= now) out.push({ key: id + '|' + k + '|' + d, title: 'Ingetin: ' + b.title, body, ev: id, kind: isBday(b) && mine && b.person_id ? 'bday' : 'event', pid: mine && b.person_id ? b.person_id : undefined });
       }
       // susulan: H+1 pukul 19.00 kalau persiapan acara milik sendiri belum beres
       if (mine && b.repeat !== 'daily') {
         const list: { done?: boolean; skip?: boolean }[] = isRec(b) ? ((b.occ || {})[d]?.checklist || (b.checklist || []).map(() => ({ done: false }))) : (b.checklist || []);
         const open = list.filter((x) => !x.done && !x.skip).length;
         const t = at(ymd(addDays(pd(d), 1)), 19, 0, tz);
-        if (open && t > from && t <= now) out.push({ key: id + '|susulan', title: 'Ingetin: ' + b.title, body: open + ' persiapan belum ditandai beres', ev: id });
+        if (open && t > from && t <= now) out.push({ key: id + '|susulan', title: 'Ingetin: ' + b.title, body: open + ' persiapan belum ditandai beres', ev: id, kind: 'event' });
       }
     }
   }
@@ -110,7 +111,7 @@ export function dueTasks(uid: string, tasks: Task[], tz: number, now: number): N
     if (!((t.owner_id === uid && !asgOf(t).length) || asgOf(t).includes(uid))) continue;
     const [hh, mm] = t.time ? t.time.split(':').map(Number) : [7, 0];
     const tt = at(t.due, hh, mm || 0, tz);
-    if (tt > from && tt <= now) out.push({ key: 'task:' + t.id + '|t|' + t.due, title: 'Ingetin: ' + t.title, body: 'Tugas' + (t.time ? ' · ' + fmtTime(t.time) : ' hari ini'), view: 'tugas' });
+    if (tt > from && tt <= now) out.push({ key: 'task:' + t.id + '|t|' + t.due, title: 'Ingetin: ' + t.title, body: 'Tugas' + (t.time ? ' · ' + fmtTime(t.time) : ' hari ini'), view: 'tugas', kind: 'task', task: t.id });
   }
   return out;
 }
@@ -130,6 +131,31 @@ export function briefFor(uid: string, b: Brief | null, events: Ev[], tasks: Task
   if (tk.length) lines.push(tk.length + ' tugas hari ini: ' + tk.slice(0, 3).map((t) => t.title).join(', ') + (tk.length > 3 ? ', …' : ''));
   const n = td.length;
   return { key: 'brief|' + today, title: n ? `Selamat pagi! ${n} hal hari ini` : 'Selamat pagi! Hari ini kosong', body: lines.join('\n') || 'Tidak ada acara hari ini. Nikmati harimu!', view: 'kalender' };
+}
+
+// ringkasan mingguan: hari & jam pilihan (default Minggu 19.00), isi 7 hari mulai besok
+type Weekly = { on?: boolean; day?: number; time?: string };
+export function weekFor(uid: string, w: Weekly | null, events: Ev[], tasks: Task[], tz: number, now: number): Note | null {
+  const c = { on: true, day: 0, time: '19:00', ...(w || {}) };
+  if (c.on === false) return null;
+  const local = new Date(now + tz * 60000), today = ymd(local);
+  if (local.getUTCDay() !== c.day) return null;
+  const [hh, mm] = c.time.split(':').map(Number), tt = at(today, hh, mm || 0, tz);
+  if (!(tt <= now && tt > now - WINDOW_MIN * 60000)) return null;
+  const a = ymd(addDays(pd(today), 1)), z = ymd(addDays(pd(today), 7));
+  const occ = events.flatMap((e) => occDates(e, a, z).map((d) => ({ e, d }))).sort((x, y) => (x.d + (x.e.time || '')).localeCompare(y.d + (y.e.time || '')));
+  const bd = occ.filter((x) => isBday(x.e)), ev = occ.filter((x) => !isBday(x.e));
+  const tk = tasks.filter((t) => !t.done && t.due && t.due <= z && ((t.owner_id === uid && !asgOf(t).length) || asgOf(t).includes(uid)));
+  const late = tk.filter((t) => t.due! < a).length;
+  if (!bd.length && !ev.length && !tk.length) return null;
+  const hari = (d: string) => HARI[pd(d).getUTCDay()];
+  const lines: string[] = [];
+  for (const x of bd.slice(0, 3)) lines.push('🎂 ' + x.e.title.replace(/^ultah\s*/i, 'Ultah ') + ' · ' + hari(x.d));
+  for (const x of ev.slice(0, 3)) lines.push('📅 ' + x.e.title + ' · ' + hari(x.d) + (x.e.time ? ' ' + fmtTime(x.e.time) : ''));
+  if (ev.length > 3) lines.push('…dan ' + (ev.length - 3) + ' acara lagi');
+  if (tk.length) lines.push('✅ ' + tk.length + ' tugas jatuh tempo' + (late ? ', ' + late + ' sudah lewat' : ''));
+  const parts = [ev.length ? ev.length + ' acara' : '', bd.length ? bd.length + ' ulang tahun' : '', !ev.length && !bd.length ? tk.length + ' tugas' : ''].filter(Boolean);
+  return { key: 'weekly|' + today, title: 'Minggu depan: ' + parts.join(', '), body: lines.join('\n'), view: 'pekan', kind: 'weekly' };
 }
 
 /* ---------- FCM (aplikasi Android Ingetin tanpa Chrome) ---------- */
@@ -256,21 +282,36 @@ async function run() {
   for (const [uid, list] of byUser) {
     const { data: fr } = await sb.from('friendships').select('friend_id').eq('user_id', uid);
     const fids = (fr || []).map((x) => x.friend_id);
-    const cols = 'id, owner_id, title, date, time, repeat, reminders, checklist, occ, shared, share_with';
+    const cols = 'id, owner_id, person_id, kind, title, date, time, repeat, reminders, checklist, occ, shared, share_with';
     const { data: own } = await sb.from('events').select(cols).eq('owner_id', uid);
     let theirs: Ev[] = [];
     if (fids.length) { const { data } = await sb.from('events').select(cols).in('owner_id', fids).eq('shared', true); theirs = ((data || []) as Ev[]).filter((e) => !e.share_with || e.share_with.includes(uid)); }
-    let pref: { friend_rem?: Record<string, string[]>; brief?: Brief } | null = null;
-    { const r = await sb.from('push_prefs').select('friend_rem, brief').eq('user_id', uid).maybeSingle(); if (r.error) { const r2 = await sb.from('push_prefs').select('friend_rem').eq('user_id', uid).maybeSingle(); pref = r2.data; } else pref = r.data; }
+    type Pref = { friend_rem?: Record<string, string[]>; brief?: Brief; weekly?: Weekly };
+    let pref: Pref | null = null;
+    {
+      let r: { data: unknown; error: unknown } = await sb.from('push_prefs').select('friend_rem, brief, weekly').eq('user_id', uid).maybeSingle();
+      if (r.error) r = await sb.from('push_prefs').select('friend_rem, brief').eq('user_id', uid).maybeSingle();
+      if (r.error) r = await sb.from('push_prefs').select('friend_rem').eq('user_id', uid).maybeSingle();
+      pref = (r.data as Pref | null) || null;
+    }
     const tasks = (allTasks || []).filter((t) => t.owner_id === uid || asgOf(t).includes(uid));
     const tz = list[0].tz_min ?? 420, evs = [...((own || []) as Ev[]), ...theirs];
     const notes = [...dueFor(uid, evs, (pref && pref.friend_rem) || {}, tz, now), ...dueTasks(uid, tasks, tz, now)];
     const br = briefFor(uid, (pref && pref.brief) || null, evs, tasks, tz, now); if (br) notes.push(br);
+    const wk = weekFor(uid, (pref && pref.weekly) || null, evs, tasks, tz, now); if (wk) notes.push(wk);
     if (!notes.length) continue;
+    // nama & nomor WA teman untuk tombol "Kirim ucapan"
+    const pids = [...new Set(notes.map((n) => n.pid).filter(Boolean))] as string[];
+    const ppl = new Map<string, { name: string; phone?: string | null }>();
+    if (pids.length) { let r: { data: unknown[] | null; error: unknown } = await sb.from('people').select('id, name, phone').in('id', pids); if (r.error) r = await sb.from('people').select('id, name').in('id', pids); for (const p of (r.data || []) as { id: string; name: string; phone?: string | null }[]) ppl.set(p.id, p); }
     // tandai terkirim; yang sudah ditandai (oleh server atau aplikasi yang sedang terbuka) dilewati
     const { data: fresh } = await sb.from('push_sent').upsert(notes.map((n) => ({ user_id: uid, key: n.key })), { onConflict: 'user_id,key', ignoreDuplicates: true }).select('key');
     const ok = new Set((fresh || []).map((x) => x.key));
-    for (const n of notes) if (ok.has(n.key)) for (const s of list) { await send(s, { title: n.title, body: n.body, tag: n.key, ev: n.ev || '', view: n.view || '' }).catch(() => 0); sent++; }
+    for (const n of notes) if (ok.has(n.key)) {
+      const p = n.pid ? ppl.get(n.pid) : undefined;
+      const payload = { title: n.title, body: n.body, tag: n.key, ev: n.ev || '', view: n.view || '', kind: n.kind || '', task: n.task || '', name: p ? p.name : '', phone: (p && p.phone) || '' };
+      for (const s of list) { await send(s, payload).catch(() => 0); sent++; }
+    }
   }
   if (new Date().getUTCMinutes() === 0) await sb.from('push_sent').delete().lt('sent_at', new Date(now - 14 * 86400000).toISOString());
   return { users: byUser.size, sent };
@@ -281,6 +322,20 @@ if (import.meta.main) Deno.serve(async (req) => {
   try {
     if (req.method === 'GET') return json({ publicKey: (await vapid()).public_key });
     const body = await req.json().catch(() => ({}));
+    if (body.act === 'done' && body.endpoint && body.task) {
+      // dari tombol "Tandai beres" di notifikasi/widget aplikasi Android: perangkat dikenali dari token FCM-nya
+      const { data: s } = await sb.from('push_subs').select('user_id').eq('endpoint', body.endpoint).maybeSingle();
+      if (!s) return json({ ok: false, error: 'Perangkat belum terdaftar' }, 404);
+      const { data: t } = await sb.from('tasks').select('*').eq('id', body.task).maybeSingle();
+      if (!t || !(t.owner_id === s.user_id || t.assignee === s.user_id || (t.assignees || []).includes(s.user_id))) return json({ ok: false, error: 'Tugas tidak ditemukan' }, 404);
+      if (!t.done) {
+        const { error } = await sb.from('tasks').update({ done: true, done_at: new Date().toISOString(), done_by: s.user_id, done_notified: false, updated_at: new Date().toISOString() }).eq('id', t.id);
+        if (error) return json({ ok: false, error: error.message }, 500);
+        const { data: pr } = await sb.from('profiles').select('name').eq('id', s.user_id).maybeSingle();
+        await sb.from('task_comments').insert({ task_id: t.id, author: s.user_id, text: ((pr && pr.name) || 'Seseorang') + ' menandai tugas ini beres', kind: 'sys', notified: true }).then(() => {}, () => {});
+      }
+      return json({ ok: true });
+    }
     if (body.test && body.endpoint) {
       const { data: s } = await sb.from('push_subs').select('endpoint, user_id, sub, tz_min').eq('endpoint', body.endpoint).maybeSingle();
       if (!s) return json({ ok: false, error: 'Perangkat belum terdaftar' }, 404);

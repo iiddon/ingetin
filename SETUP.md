@@ -94,3 +94,8 @@ Hanya perlu kalau memakai APK Ingetin versi 2 (WebView). Versi web/PWA tetap mem
 1. Firebase Console › Project settings › Service accounts › **Generate new private key**.
 2. Supabase › Edge Functions › **Secrets** › tambah `FCM_SERVICE_ACCOUNT` berisi seluruh isi file JSON tadi. Jangan simpan file ini di repo.
 3. Deploy ulang fungsi `push` dengan isi `supabase/functions/push/index.ts` terbaru.
+
+## Update v4.6: ikon profil, tombol aksi notifikasi, widget, ringkasan mingguan
+
+1. SQL Editor › New query › tempel isi `supabase-update-v4.6.sql` › Run.
+2. Deploy ulang fungsi `push` dengan isi `supabase/functions/push/index.ts` terbaru (ringkasan mingguan & tombol "Tandai beres").
