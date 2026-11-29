@@ -262,6 +262,10 @@ main{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscro
 .meta{display:flex;align-items:flex-start;gap:10px;font-size:15px;line-height:1.45}
 .meta svg{flex-shrink:0;margin-top:1px}
 .sh-actions{display:flex;flex-wrap:wrap;gap:10px;padding-top:4px}
+.dirty-bar{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:16px;background:var(--card,#fff);border:1.5px solid var(--p);box-shadow:0 -6px 20px rgba(15,23,42,.12);animation:dbIn .2s ease-out}
+.dirty-bar>span{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:var(--p)}
+@keyframes dbIn{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.dirty-bar{animation:none}}
 .sh-actions .btn{flex:1 1 auto}
 .bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:999px;transition:width .3s}
@@ -737,7 +741,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 
 <script type="module">
 /* ============ helpers ============ */
-const APP_VERSION = '4.6 (30 Nov 2026)';
+const APP_VERSION = '4.7 (30 Nov 2026)';
 const $ = (s, r = document) => r.querySelector(s);
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = (n) => String(n).padStart(2, '0');
@@ -1027,6 +1031,31 @@ function getEv(id) {
 const bdayEvent = (pid) => S.data.events.find((e) => e.person_id === pid && e.kind === 'ultah' && e.repeat === 'yearly');
 function nextBday(pid) { const b = bdayEvent(pid); if (!b) return null; const l = occDates(b, todayS(), ymd(addDays(todayD(), 370))); return l.length ? instance(b, l[0]) : null; }
 const baseOf = (e) => (e && e._base ? S.data.events.find((x) => x.id === e._base) : S.data.events.find((x) => x.id === (e && e.id)));
+const evDirty = (s) => !!(s && s.kind === 'event' && (s.dc || s.dr));
+function evDraftList() { const e = getEv(S.sheet.id); if (!e) return null; if (!S.sheet.dc) S.sheet.dc = (e.checklist || []).map((x) => ({ ...x })); return S.sheet.dc; }
+async function evCommit() {
+  const s = S.sheet; const inst = getEv(s.id); if (!inst || !evDirty(s)) return;
+  const b = baseOf(inst), mine = isMine(inst), clean = (l) => l.map(({ _new, ...x }) => x);
+  if (mine) {
+    let row = { ...b };
+    if (s.dc) {
+      const list = clean(s.dc);
+      if (isRec(b)) {
+        const occ = { ...(b.occ || {}) }; occ[inst.date] = { ...(occ[inst.date] || {}), checklist: list };
+        const byText = new Map(s.dc.map((x) => [x.text, x]));
+        const baseList = (b.checklist || []).map((y) => (byText.has(y.text) ? { ...y, before: byText.get(y.text).before } : y));
+        for (const x of s.dc) if (x._new && !baseList.some((y) => y.text === x.text)) baseList.push({ text: x.text, done: false, ...(x.before != null ? { before: x.before } : {}) });
+        row = { ...row, occ, checklist: baseList };
+      } else row = { ...row, checklist: list };
+    }
+    if (s.dr) row = { ...row, reminders: s.dr };
+    await save('events', row);
+  } else {
+    if (s.dc) await saveChecklist(inst, clean(s.dc));
+    if (s.dr) { const f = lsGet(FKEY, {}); f[inst._base || inst.id] = s.dr; lsSet(FKEY, f); syncFriendRem(); }
+  }
+  if (S.sheet === s) { delete s.dc; delete s.dr; }
+}
 async function saveChecklist(inst, list) {
   const b = baseOf(inst); if (!b) return;
   if (S.mode === 'cloud' && !isMine(b)) {
@@ -1537,9 +1566,28 @@ let lastFocus = null;
 function openSheet(kind, args = {}) {
   if (!S.sheet) { lastFocus = document.activeElement; pushEntry(); }
   S.sheet = { kind, ...args }; renderSheet();
+  if (kind === 'task' && args.tk) { tkSync(); S.sheet.orig = JSON.stringify(S.sheet.tk); }
   const sh = $('#sh .sheet'); sh && sh.focus({ preventScroll: true });
 }
 const isField = (el) => el && el.matches && el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]),textarea,select');
+const DIRTY_FORMS = ['quick', 'task', 'editEvent', 'note', 'person', 'group'];
+function sheetDirty() {
+  const s = S.sheet; if (!s) return false;
+  if (evDirty(s) || s.ckDirty || s.dirty) return true;
+  if (s.kind === 'task' && s.tk && (!s.tk.owner_id || s.tk.owner_id === myId())) { tkSync(); return JSON.stringify(s.tk) !== s.orig; }
+  return false;
+}
+let closeAsk = false;
+async function closeSheetSafe(fromBack) {
+  if (!S.sheet) return true;
+  if (sheetDirty()) {
+    if (closeAsk) return false; closeAsk = true;
+    const ok = await confirmBox('Perubahan belum disimpan. Tutup tanpa menyimpan? Data tidak akan berubah.', 'Tutup tanpa simpan', true);
+    closeAsk = false;
+    if (!ok) { if (fromBack) pushEntry(); return false; }
+  }
+  closeSheet(fromBack); return true;
+}
 function closeSheet(fromBack) { S.sheet = null; $('#sh').innerHTML = ''; $('#sh').classList.remove('docked'); document.body.classList.remove('has-dock'); if (lastFocus && lastFocus.focus && !isField(lastFocus) && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true }); }
 function renderSheet() {
   const dock = !!(S.sheet && S.sheet.kind === 'task' && S.view === 'tugas' && window.matchMedia('(min-width:1100px)').matches);
@@ -2371,7 +2419,7 @@ async function saveTask(t, isNew) {
   const b = ev ? baseOf(ev) : null;
   const row = { ...(t.id ? (S.data.tasks.find((x) => x.id === t.id) || {}) : {}), id: t.id || uid(), title, due: t.due || null, time: t.due ? t.time || null : null,
     remind: t.remind !== false, notes: (t.notes || '').trim() || null, event_id: b ? b.id : null, event_date: b && isRec(b) ? ev.date : null,
-    assignees: S.mode === 'cloud' && asgOf(t).length ? asgOf(t) : null, assignee: S.mode === 'cloud' ? asgOf(t).find((u) => u !== myId()) || null : null, people_ids: pplOf(t).length ? pplOf(t) : null, group_id: t.group_id || null, done: !!t.done, checklist: (t.checklist || []).length ? t.checklist : (t.id ? undefined : []) };
+    assignees: S.mode === 'cloud' && asgOf(t).length ? asgOf(t) : null, assignee: S.mode === 'cloud' ? asgOf(t).find((u) => u !== myId()) || null : null, people_ids: pplOf(t).length ? pplOf(t) : null, group_id: t.group_id || null, done: !!t.done, checklist: t.checklist ? t.checklist : (t.id ? undefined : []) };
   if (row.checklist === undefined) row.checklist = (S.data.tasks.find((x) => x.id === t.id) || {}).checklist || [];
   await save('tasks', row);
   if (isNew) toast(hasOthers(row) ? 'Dititipkan ke ' + asgNames(row) : row.group_id ? 'Tugas grup ditambahkan' : 'Tugas ditambahkan');
@@ -2518,7 +2566,7 @@ const SHEETS = {
   event(s) {
     const e = getEv(s.id); if (!e) return null;
     const i = evInfo(e), mine = isMine(e), c = pair(i.color), age = ageOn(e);
-    const list = e.checklist || [], done = list.filter((x) => x.done).length;
+    const list = s.dc || e.checklist || [], done = list.filter((x) => x.done).length;
     const badge = mine ? (e.shared ? `<span class="pill" style="${cs(i.color)}">${ic('people', 14)}Dibagikan ke ${h(shareLabel(e))}</span>` : `<span class="pill" style="${cs(i.color)}">${h(i.who)}</span>`) : `<span class="pill" style="${cs(i.color)}">Dibagikan ${h(i.from)}</span>`;
     return `<div class="sh-band" style="background:${c[1]}"></div><div class="sh-body">
       <div class="sh-top"><div style="flex:1">${badge}</div><button type="button" class="icon-btn round" data-act="closeSheet" aria-label="Tutup">${ic('x', 18, 2.4)}</button></div>
@@ -2537,11 +2585,12 @@ const SHEETS = {
         ${!mine && list.length ? `<small class="muted" style="font-size:12px">Kamu bisa ikut mencentang persiapan yang sudah beres. ${h(i.from)} akan melihat siapa yang mencentang.</small>` : ''}
         ${mine ? `<form data-form="addCheck" style="display:flex;gap:8px"><label for="ck-new" class="sr">Item persiapan baru</label><input id="ck-new" class="inp" name="t" placeholder="mis. Beli kado, siapkan baju…" autocomplete="off"><button type="submit" class="btn" aria-label="Tambah item">${ic('plus', 18, 2.4)}</button></form>` : (list.length ? '' : '<p class="muted" style="margin:0;font-size:14px">Belum ada checklist.</p>')}
       </section>
-      ${e.date < todayS() ? '' : (() => { const rl = remindersOf(e), off = remOff(rl); return `<section class="card"><div class="sec-h"><h3>Pengingat</h3>${mine ? '' : '<small>Hanya untukmu</small>'}</div>
+      ${e.date < todayS() ? '' : (() => { const rl = s.dr || remindersOf(e), off = remOff(rl); return `<section class="card"><div class="sec-h"><h3>Pengingat</h3>${mine ? '' : '<small>Hanya untukmu</small>'}</div>
         ${REM.filter((r) => !(e.repeat === 'daily' && r.days > 0)).map((r) => `<label class="sw">${ic('bell', 20)}<span><b>${r.label}</b><small>${h(remLabel(e, r.k))}</small></span><input type="checkbox" role="switch" data-chg="remEv" value="${r.k}" ${rl.includes(r.k) ? 'checked' : ''}></label>`).join('')}
         ${e.time ? '' : '<small class="muted" style="font-size:12px">Acara tanpa jam: pengingat hari H pukul 07.00.</small>'}
         ${mine ? '' : `<small class="muted" style="font-size:12px">Acara milik ${h(i.from)}. Pengingat ini tersimpan di perangkat ini dan tidak mengubah acara temanmu.</small>`}
       </section>`; })()}
+      ${evDirty(s) ? `<div class="dirty-bar" role="status"><span>${ic('edit', 16)}Ada perubahan yang belum disimpan</span><div class="row2"><button type="button" class="btn" data-act="evDiscard">Batal</button><button type="button" class="btn pri" data-act="evSave">Simpan</button></div></div>` : ''}
       <div class="sh-actions">
         <button type="button" class="btn" data-act="ics">${ic('dl', 18)}Tambah ke Kalender HP</button>
         ${mine ? `<button type="button" class="btn" data-act="editEvent" data-id="${h(e.id)}">${ic('edit', 18)}Edit</button><button type="button" class="btn danger" data-act="delEvent" data-id="${h(e.id)}">${ic('trash', 18)}Hapus</button>`
@@ -2697,7 +2746,7 @@ const SHEETS = {
         ${!s.isNew ? `<div class="tk-hist"><b>Riwayat</b><span>Dibuat ${h(fmtShort(t.created_at ? ymd(new Date(t.created_at)) : todayS()))} oleh <b class="tk-who">${h(fullName(t.owner_id || myId()))}</b>${hasWho(t) ? ' · dititipkan ke ' + h(asgNames(t)) : ''}${t.done && t.done_at ? ' · dicentang ' + h(userName(t.done_by || myId())) + ' ' + h(fmtShort(ymd(new Date(t.done_at)))) : ''}</span></div>` : ''}
         ${!s.isNew && canChat(t) ? (viewer ? (chatOf(t.id).some((c) => c.kind !== 'sys') ? chatBox(t, true) : '') : chatBox(t)) : ''}
         <p class="err" id="tk-err" role="alert"></p>
-        <div class="row2">${!s.isNew && mine ? `<button type="button" class="btn danger" data-act="tkDel">${ic('trash', 16)}Hapus</button>` : `<button type="button" class="btn" data-act="closeSheet">Tutup</button>`}${mine ? `<button type="submit" class="btn pri">Simpan</button>` : viewer ? (!hasWho(t) && !t.done ? `<button type="button" class="btn pri" data-act="tClaim" data-k="t:${h(t.id)}">Ambil tugas</button>` : '') : `<button type="button" class="btn pri" data-act="tkDone">${t.done ? 'Buka lagi' : 'Tandai beres'}</button>`}</div>
+        <div class="row2">${!s.isNew && mine ? `<button type="button" class="btn danger" data-act="tkDel">${ic('trash', 16)}Hapus</button>` : `<button type="button" class="btn" data-act="closeSheet">Tutup</button>`}${mine ? `<button type="submit" class="btn pri">Simpan</button>` : viewer ? (!hasWho(t) && !t.done ? `<button type="button" class="btn pri" data-act="tClaim" data-k="t:${h(t.id)}">Ambil tugas</button>` : '') : s.ckDirty ? `<button type="button" class="btn pri" data-act="tkCkSave">${ic('check', 16, 2.4)}Simpan</button>` : `<button type="button" class="btn pri" data-act="tkDone">${t.done ? 'Buka lagi' : 'Tandai beres'}</button>`}</div>
       </form></div>`;
   },
   pushSetup(s) {
@@ -2910,7 +2959,7 @@ const A = {
   openGroup(d) { if (!matchMedia('(min-width:760px)').matches) navPush(); S.groupId = d.id; S.personId = null; S.aku = false; render(); const m = $('#main'); if (m) m.scrollTop = 0; },
   groupTask(d) { openSheet('quick', { text: '', parsed: null, forceType: 'task', tk: { title: '', due: '', time: '', remind: true, group_id: d.id }, open: { tto: true } }); },
   async delGroup(d) {
-    const g = groupById(d.id); if (!g || !(await confirmBox('Hapus grup ' + g.name + '?', 'Tugas grup tetap ada, hanya tidak lagi terlihat oleh anggota lain.', 'Hapus'))) return;
+    const g = groupById(d.id); if (!g || !(await confirmBox('Yakin hapus grup ' + g.name + '? Tugas grup tetap ada, hanya tidak lagi terlihat oleh anggota lain.', 'Hapus', true))) return;
     closeSheet(); S.groupId = null; await remove('groups', g.id); render(); toast('Grup dihapus');
   },
   muteGroup(d) { const l = lsGet(MUTEK, []); const i = l.indexOf(d.id); if (i >= 0) l.splice(i, 1); else l.push(d.id); lsSet(MUTEK, l); syncFriendRem(); render(); toast(i >= 0 ? 'Kabar grup dinyalakan' : 'Kabar grup dibisukan'); },
@@ -2940,21 +2989,22 @@ const A = {
   },
   tkDate(d) { tkSync(); S.sheet.tk.due = d.d; if (!d.d) S.sheet.tk.time = ''; renderSheet(); const st = $('.dstrip .on'); if (st) centerX($('.dstrip'), st); },
   tkTime(d) { tkSync(); S.sheet.tk.time = d.t; if (d.t && !S.sheet.tk.due) S.sheet.tk.due = todayS(); renderSheet(); },
-  async tkDone() { const t = S.sheet.tk; const x = findItem('t:' + t.id); if (!x) return; closeSheet(); await toggleTask(x); },
+  async tkCkSave() { const t = S.sheet.tk; await saveTaskChecklist(t); if (S.sheet && S.sheet.tk === t) { S.sheet.ckDirty = false; renderSheet(); } toast('Checklist disimpan'); },
+  async tkDone() { const t = S.sheet.tk; if (S.sheet.ckDirty) await saveTaskChecklist(t); const x = findItem('t:' + t.id); if (!x) return; closeSheet(); await toggleTask(x); },
   async tkCheckAdd() {
     tkSync(); const inp = $('#tc-new'), text = inp ? inp.value.trim() : ''; if (!text) { inp && inp.focus(); return; }
     const t = S.sheet.tk; t.checklist = [...(t.checklist || []), { text, done: false }];
-    if (t.id && !S.sheet.isNew) saveTaskChecklist(t);
     renderSheet(); const n = $('#tc-new'); if (n) { n.value = ''; n.focus(); }
   },
-  tkCheckDel(d) {
-    tkSync(); const t = S.sheet.tk, list = [...(t.checklist || [])]; const [old] = list.splice(+d.i, 1); t.checklist = list;
-    if (t.id && !S.sheet.isNew) saveTaskChecklist(t);
-    renderSheet();
-    toast('Langkah dihapus', { label: 'Batalkan', fn: () => { if (!S.sheet || S.sheet.tk !== t) return; const l2 = [...(t.checklist || [])]; l2.splice(+d.i, 0, old); t.checklist = l2; if (t.id && !S.sheet.isNew) saveTaskChecklist(t); renderSheet(); } });
+  async tkCheckDel(d) {
+    tkSync(); const t = S.sheet.tk, x = (t.checklist || [])[+d.i]; if (!x) return;
+    if (!(await confirmBox('Yakin hapus langkah “' + x.text + '”?', 'Hapus', true))) return;
+    if (!S.sheet || S.sheet.tk !== t) return;
+    tkSync(); const list = [...(t.checklist || [])]; list.splice(+d.i, 1); t.checklist = list;
+    renderSheet(); if (!S.sheet.isNew) toast('Langkah dihapus. Ketuk Simpan supaya tersimpan.');
   },
   async tkDel() {
-    const t = S.sheet.tk; if (!(await confirmBox('Hapus tugas ini?', '“' + t.title + '” akan dihapus.', 'Hapus'))) return;
+    const t = S.sheet.tk; if (!(await confirmBox('Yakin hapus tugas “' + (t.title || 'ini') + '”?', 'Hapus', true))) return;
     closeSheet(); const old = await remove('tasks', t.id); if (old) toast('Tugas dihapus', { label: 'Batalkan', fn: () => save('tasks', old) });
   },
   openToday() { openSheet('today'); },
@@ -2969,13 +3019,9 @@ const A = {
   syncHide() { lsSet('ingetin:syncHide', true); render(); },
   dismissAll() { const l = lsGet(DKEY, []); for (const x of dueReminders()) l.push(x.key); lsSet(DKEY, l.slice(-500)); render(); },
   async itemDue(d) {
-    const e = getEv(S.sheet.id); if (!e) return; const k = +d.i, x = e.checklist[k];
+    const l = evDraftList(); if (!l) return; const k = +d.i, x = l[k]; if (!x) return;
     const c = await choiceBox(`Tenggat untuk “${x.text}”?`, [['none', 'Tidak ada (ikut tanggal acara)'], ['0', 'Hari H'], ['1', 'H-1'], ['3', 'H-3'], ['7', 'H-7']]);
-    if (!c) return; const before = c === 'none' ? null : +c;
-    const list = e.checklist.map((y, i) => (i === k ? { ...y, before } : y));
-    const b = baseOf(e);
-    if (isRec(b)) { const occ = { ...(b.occ || {}) }; occ[e.date] = { ...(occ[e.date] || {}), checklist: list }; await save('events', { ...b, occ, checklist: (b.checklist || []).map((y) => (y.text === x.text ? { ...y, before } : y)) }); }
-    else await saveChecklist(e, list);
+    if (!c || !S.sheet || S.sheet.dc !== l) return; l[k] = { ...l[k], before: c === 'none' ? null : +c }; renderSheet();
   },
   async pendDone(d) { const p = pendingItems()[+d.n]; if (!p) return; await saveChecklist(p.e, p.e.checklist.map((y, i) => (i === p.i ? { ...y, done: true } : y))); toast('Ditandai beres', { label: 'Batalkan', fn: () => { const cur = getEv(p.e.id); saveChecklist(cur, cur.checklist.map((y, i) => (i === p.i ? { ...y, done: false } : y))); } }); },
   async pendSkip(d) { const p = pendingItems()[+d.n]; if (!p) return; await saveChecklist(p.e, p.e.checklist.map((y, i) => (i === p.i ? { ...y, skip: true } : y))); toast('Diabaikan', { label: 'Batalkan', fn: () => { const cur = getEv(p.e.id); saveChecklist(cur, cur.checklist.map((y, i) => (i === p.i ? { ...y, skip: false } : y))); } }); },
@@ -3070,6 +3116,7 @@ const A = {
   openEvent(d) { openSheet('event', { id: d.id }); },
   async editEvent(d) {
     const e = getEv(d.id); if (!e) return; const b = baseOf(e);
+    if (evDirty(S.sheet) && !(await confirmBox('Perubahan checklist/pengingat belum disimpan. Lanjut ke Edit tanpa menyimpannya?', 'Lanjut tanpa simpan', true))) return;
     if (isRec(b)) {
       const c = await choiceBox(`“${e.title}” berulang (${recLabel(b).toLowerCase()}). Ubah yang mana?`, [['one', 'Hanya ' + fmtShort(e.date)], ['all', 'Semua kejadian']]);
       if (!c) return;
@@ -3077,16 +3124,16 @@ const A = {
     }
     openSheet('editEvent', { id: b.id, back: e.id });
   },
-  backToEvent() { const k = S.sheet.back || S.sheet.id; k ? openSheet('event', { id: k }) : closeSheet(); },
+  async backToEvent() { if (S.sheet.dirty && !(await confirmBox('Perubahan belum disimpan. Kembali tanpa menyimpan? Data tidak akan berubah.', 'Kembali tanpa simpan', true))) return; const k = S.sheet.back || S.sheet.id; k ? openSheet('event', { id: k }) : closeSheet(); },
   async delEvent(d) {
     const e = getEv(d.id); if (!e) return; const b = baseOf(e);
     if (isRec(b)) {
-      const c = await choiceBox(`Hapus “${e.title}”? Acara ini berulang (${recLabel(b).toLowerCase()}).`, [['one', 'Hanya ' + fmtShort(e.date)], ['all', 'Semua kejadian', 'danger']]);
+      const c = await choiceBox(`Yakin hapus “${e.title}”? Acara ini berulang (${recLabel(b).toLowerCase()}).`, [['one', 'Hanya ' + fmtShort(e.date)], ['all', 'Semua kejadian', 'danger']]);
       if (!c) return; closeSheet();
       if (c === 'one') { const before = b.occ || {}; const occ = { ...before }; occ[e.date] = { ...(occ[e.date] || {}), skip: true }; await save('events', { ...b, occ }); toast('Dihapus untuk ' + fmtShort(e.date), { label: 'Batalkan', fn: () => { const cur = S.data.events.find((x) => x.id === b.id); const o2 = { ...(cur.occ || {}) }; if (o2[e.date]) { delete o2[e.date].skip; } save('events', { ...cur, occ: o2 }); } }); return; }
       const old = await remove('events', b.id); toast('Semua kejadian dihapus', { label: 'Batalkan', fn: () => save('events', old) }); return;
     }
-    if (!(await confirmBox(`Hapus “${e.title}”?${e.shared ? ' Acara ini juga hilang dari kalender teman.' : ''}`, 'Hapus', true))) return;
+    if (!(await confirmBox(`Yakin hapus “${e.title}”?${e.shared ? ' Acara ini juga hilang dari kalender teman.' : ''}`, 'Hapus', true))) return;
     closeSheet(); const old = await remove('events', b.id);
     toast('Acara dihapus', { label: 'Batalkan', fn: () => save('events', old) });
   },
@@ -3098,18 +3145,20 @@ const A = {
   },
   ics() { const e = getEv(S.sheet.id); if (e) downloadIcs(e); },
   async delCheck(d) {
-    const e = getEv(S.sheet.id); if (!e) return;
-    const list = [...(e.checklist || [])]; const [old] = list.splice(+d.i, 1);
-    await saveChecklist(e, list);
-    toast('Item dihapus', { label: 'Batalkan', fn: () => { const cur = getEv(e.id); const l2 = [...(cur.checklist || [])]; l2.splice(+d.i, 0, old); saveChecklist(cur, l2); } });
+    const l = evDraftList(); if (!l) return; const x = l[+d.i]; if (!x) return;
+    if (!(await confirmBox('Yakin hapus “' + x.text + '” dari persiapan?', 'Hapus', true))) return;
+    const s = S.sheet; if (!s || s.dc !== l) return;
+    l.splice(+d.i, 1); renderSheet(); toast('Item dihapus. Ketuk Simpan supaya tersimpan.');
   },
+  async evSave() { await evCommit(); renderSheet(); render(); toast('Perubahan disimpan'); },
+  evDiscard() { if (S.sheet) { delete S.sheet.dc; delete S.sheet.dr; } renderSheet(); },
   openPerson(d) { if (!d.id) return; if (S.view !== 'teman' || !matchMedia('(min-width:760px)').matches) navPush(); S.groupId = null; S.aku = false; S.personId = d.id; S.view = 'teman'; closeSheet(); render(); $('#main').scrollTop = 0; },
   backList() { if (NAV.length && NAV[NAV.length - 1].view === 'teman' && !NAV[NAV.length - 1].personId && !NAV[NAV.length - 1].groupId && !NAV[NAV.length - 1].aku) { history.back(); return; } S.personId = null; S.groupId = null; S.aku = false; render(); },
   newPerson() { openSheet('person', {}); },
   editPerson(d) { openSheet('person', { id: d.id }); },
   async delPerson(d) {
     const p = personById(d.id); if (!p) return;
-    if (!(await confirmBox(`Hapus ${p.name} beserta semua catatannya?${p.linked_user_id ? ' Hubungan kalender kalian juga diputus.' : ''}`, 'Hapus', true))) return;
+    if (!(await confirmBox(`Yakin hapus ${p.name} beserta semua catatannya?${p.linked_user_id ? ' Hubungan kalender kalian juga diputus.' : ''}`, 'Hapus', true))) return;
     closeSheet();
     for (const n of S.data.notes.filter((n) => n.person_id === p.id)) await remove('notes', n.id);
     for (const e of S.data.events.filter((e) => e.person_id === p.id && isMine(e))) { if (e.kind === 'ultah') await remove('events', e.id); else await save('events', { ...e, person_id: null }); }
@@ -3133,7 +3182,8 @@ const A = {
   },
   editNote(d) { openSheet('note', { id: d.id }); },
   async delNote(d) {
-    if (!(await confirmBox('Hapus catatan ini?', 'Hapus', true))) return;
+    const nt = S.data.notes.find((n) => n.id === d.id);
+    if (!(await confirmBox('Yakin hapus catatan ini?' + (nt && nt.text ? ' “' + (nt.text.length > 60 ? nt.text.slice(0, 60) + '…' : nt.text) + '”' : ''), 'Hapus', true))) return;
     const old = await remove('notes', d.id); toast('Catatan dihapus', { label: 'Batalkan', fn: () => save('notes', old) });
   },
   invite() { openSheet('invite'); },
@@ -3142,9 +3192,9 @@ const A = {
   goWeekly() { closeSheet(); navPush(); S.view = 'pengaturan'; S.setPage = 'brief'; render(); },
   weeklyDay(d) { const c = weeklyCfg(); c.day = +d.d; lsSet('ingetin:weekly', c); syncFriendRem(); render(); },
   weeklyTime(d) { const c = weeklyCfg(); c.time = d.t; lsSet('ingetin:weekly', c); syncFriendRem(); render(); },
-  avCol(d) { S.sheet.col = d.c; renderSheet(); },
+  avCol(d) { S.sheet.col = d.c; S.sheet.dirty = true; renderSheet(); },
   avCat(d) { S.sheet.cat = +d.i; renderSheet(); },
-  avPick(d) { S.sheet.av = d.k; renderSheet(); },
+  avPick(d) { S.sheet.av = d.k; S.sheet.dirty = true; renderSheet(); },
   async avSave() {
     const s = S.sheet;
     if (s.id === 'me') {
@@ -3185,7 +3235,7 @@ const A = {
   testNotif() { testNotif(); },
   notifYes() { closeSheet(); toast('Mantap! Notifikasi berfungsi'); },
   notifNo() { S.sheet.st = 'osblocked'; renderSheet(); },
-  closeSheet() { closeSheet(); },
+  closeSheet() { closeSheetSafe(); },
   async logout() { if (!(await confirmBox('Keluar dari akun di perangkat ini?', 'Keluar'))) return; await S.sb.auth.signOut(); },
   async sync() { await loadData(); toast('Data diperbarui'); },
   async clearCfg() { if (!(await confirmBox('Putuskan sambungan Supabase di perangkat ini?', 'Putuskan', true))) return; localStorage.removeItem(CKEY); location.reload(); },
@@ -3221,12 +3271,12 @@ const CHG = {
   tkCheck(el) {
     tkSync(); const t = S.sheet && S.sheet.tk; if (!t) return; const k = +el.dataset.i;
     t.checklist = (t.checklist || []).map((x, i) => (i === k ? { ...x, done: el.checked, by: el.checked ? myId() : null } : x));
-    if (t.id && !S.sheet.isNew) saveTaskChecklist(t);
+    const own = !t.owner_id || t.owner_id === myId();
+    if (!own && t.id && !S.sheet.isNew) S.sheet.ckDirty = true;
     renderSheet();
     if (el.checked && 'vibrate' in navigator) navigator.vibrate(10);
     const all = t.checklist.length && t.checklist.every((x) => x.done);
-    if (all && !t.done && t.id && !S.sheet.isNew && (t.owner_id === myId() || asgOf(t).includes(myId()))) toast('Semua langkah beres!', { label: 'Tandai tugas beres', fn: () => A.tkDone() });
-    else if (all) toast('Semua langkah beres!');
+    if (all) toast('Semua langkah beres! Ketuk Simpan supaya tersimpan.');
   },
   remOff(el) { if (S.sheet && S.sheet.kind === 'event') return CHG.remEv(el); },
   shareTo(el) {
@@ -3264,21 +3314,19 @@ const CHG = {
   },
   authTab(el) { S.authTab = el.value; render(); },
   qaType(el) { qaSync(); tkSync(); const p = S.sheet.parsed; if (el.value === 'task') { S.sheet.forceType = 'task'; S.sheet.tk = { title: (S.sheet.tk && S.sheet.tk.title) || p.title || p.noteText || '', due: p.date || '', time: p.time || '', remind: true }; S.sheet.open = {}; renderSheet(); return; } if (S.sheet.forceType === 'task' && S.sheet.tk) { p.title = S.sheet.tk.title; p.date = S.sheet.tk.due; p.time = S.sheet.tk.time; } S.sheet.forceType = el.value; p.type = el.value === 'note' ? 'note' : 'event'; if (el.value === 'bday') { p.repeat = 'yearly'; } else if (p.repeat === 'yearly' && el.value === 'event') p.repeat = ''; if (el.value === 'note' && !p.noteText) p.noteText = p.title || ''; if (el.value !== 'note' && !p.title && p.noteText) p.title = p.noteText; S.sheet.rem = null; renderSheet(); },
-  async check(el) {
-    const e = getEv(S.sheet.id); if (!e) return;
-    const list = (e.checklist || []).map((x, i) => (i === +el.dataset.i ? { ...x, done: el.checked, by: el.checked ? myId() : null } : x));
-    await saveChecklist(e, list);
-    if (list.length && list.every((x) => x.done)) toast('Semua persiapan beres!');
+  check(el) {
+    const l = evDraftList(); if (!l) return; const k = +el.dataset.i; if (!l[k]) return;
+    l[k] = { ...l[k], done: el.checked, by: el.checked ? myId() : null };
+    renderSheet();
+    if (l.length && l.every((x) => x.done)) toast('Semua persiapan beres! Ketuk Simpan supaya tersimpan.');
   },
   pushSw(el) { pushToggle(el.checked); },
   tkGroup(el) { tkSync(); S.sheet.tk.group_id = el.value || null; if (S.sheet.tk.group_id) { const g = groupById(S.sheet.tk.group_id); const ok = new Set([...(g.members || []), g.owner_id]); S.sheet.tk.assignees = asgOf(S.sheet.tk).filter((u) => ok.has(u)); S.sheet.tk.people_ids = pplOf(S.sheet.tk).filter((p) => (g.member_people || []).includes(p)); } (S.sheet.open || (S.sheet.open = {})).tto = true; renderSheet(); },
-  async remEv(el) {
+  remEv(el) {
     const inst = getEv(S.sheet.id); if (!inst) return;
     const sec = el.closest('section');
-    const list = [...sec.querySelectorAll('input[data-chg=remEv][type=checkbox]:checked')].map((x) => x.value);
-    const next = list;
-    if (isMine(inst)) { const b = baseOf(inst); await save('events', { ...b, reminders: next }); }
-    else { const f = lsGet(FKEY, {}); f[inst._base || inst.id] = next; lsSet(FKEY, f); syncFriendRem(); renderSheet(); render(); }
+    S.sheet.dr = [...sec.querySelectorAll('input[data-chg=remEv][type=checkbox]:checked')].map((x) => x.value);
+    renderSheet();
   },
   async rem(el) { return CHG.remEv(el);
   },
@@ -3380,12 +3428,8 @@ const FORMS = {
   async addCheck(f) {
     const typed = document.activeElement && document.activeElement.id === 'ck-new';
     const t = new FormData(f).get('t').trim(); if (!t) return;
-    const e = getEv(S.sheet.id); if (!e) return;
-    const b = baseOf(e);
-    if (isRec(b)) {
-      const occ = { ...(b.occ || {}) }; occ[e.date] = { ...(occ[e.date] || {}), checklist: [...(e.checklist || []), { text: t, done: false }] };
-      await save('events', { ...b, checklist: [...(b.checklist || []), { text: t, done: false }], occ });
-    } else await save('events', { ...b, checklist: [...(b.checklist || []), { text: t, done: false }] });
+    const l = evDraftList(); if (!l) return;
+    l.push({ text: t, done: false, _new: 1 }); renderSheet();
     const inp = $('#ck-new'); if (inp && typed) inp.focus();
   },
   async akuQuick(f) {
@@ -3462,7 +3506,10 @@ document.addEventListener('submit', async (ev) => {
   delete f.dataset.busy; b && (b.disabled = false);
 });
 let qaTimer;
+const markDirty = (ev) => { const f = ev.target && ev.target.form; if (S.sheet && f && DIRTY_FORMS.includes(f.dataset.form) && f.closest('#sh') && ev.target.id !== 'tk-msg') S.sheet.dirty = true; };
+document.addEventListener('change', markDirty, true);
 document.addEventListener('input', (ev) => {
+  markDirty(ev);
   if (ev.target.form && ev.target.form.dataset.form === 'quick' && ev.target.id !== 'qa-text') { qaSync(); tkSync(); }
   if (ev.target.form && ev.target.form.dataset.form === 'task' && ev.target.id !== 'tk-msg') tkSync();
   if (ev.target.id === 'tk-msg') { const t = ev.target; t.style.height = ''; t.style.height = Math.min(120, t.scrollHeight) + 'px'; }
@@ -3486,7 +3533,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target && ev.target.id === 'tk-msg' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); chatSend(); return; }
   if (S.sheet && S.sheet.kind === 'pin' && /^[0-9]$/.test(ev.key)) { A.pinKey({ k: ev.key }); return; }
   if (S.sheet && S.sheet.kind === 'pin' && ev.key === 'Backspace') { A.pinDel(); return; }
-  if (ev.key === 'Escape') { if (PK) closePicker(); else if ($('#dlg').innerHTML) { const n = $('#dlg [data-no]'); n && n.click(); } else if (S.sheet) closeSheet(); }
+  if (ev.key === 'Escape') { if (PK) closePicker(); else if ($('#dlg').innerHTML) { const n = $('#dlg [data-no]'); n && n.click(); } else if (S.sheet) closeSheetSafe(); }
   if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && ev.target.id === 'qa-text') { const f = ev.target.form; f && f.requestSubmit(); }
 });
 let sx = null, sy = 0;
@@ -3596,7 +3643,7 @@ addEventListener('popstate', async () => {
   if (leaving) return;
   if (PK) { closePicker(true); return; }
   if ($('#dlg').innerHTML) { const n = $('#dlg [data-no]'); n && n.click(); return; }
-  if (S.sheet) { closeSheet(true); return; }
+  if (S.sheet) { closeSheetSafe(true); return; }
   if (navBack()) return;
   if (S.view === 'teman' && (S.personId || S.aku) && !matchMedia('(min-width:760px)').matches) { S.personId = null; S.aku = false; render(); return; }
   if (S.view !== 'kalender') { S.view = 'kalender'; render(); return; }
