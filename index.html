@@ -741,7 +741,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 
 <script type="module">
 /* ============ helpers ============ */
-const APP_VERSION = '4.7 (30 Nov 2026)';
+const APP_VERSION = '4.8 (15 Des 2026)';
 const $ = (s, r = document) => r.querySelector(s);
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = (n) => String(n).padStart(2, '0');
@@ -3241,8 +3241,8 @@ const A = {
   async clearCfg() { if (!(await confirmBox('Putuskan sambungan Supabase di perangkat ini?', 'Putuskan', true))) return; localStorage.removeItem(CKEY); location.reload(); },
   export() {
     if (notesLocked()) { toast('Buka kunci catatan dulu untuk ekspor cadangan'); A.unlock(); return; }
-    const { people, events, notes } = S.data;
-    const blob = new Blob([JSON.stringify({ app: 'ingetin', v: 1, at: new Date().toISOString(), people, events: events.filter(isMine), notes }, null, 2)], { type: 'application/json' });
+    const { people, events, notes, tasks } = S.data;
+    const blob = new Blob([JSON.stringify({ app: 'ingetin', v: 2, at: new Date().toISOString(), people, events: events.filter(isMine), notes, tasks: (tasks || []).filter(isMine) }, null, 2)], { type: 'application/json' });
     if (NATIVE) { saveBlob(blob, 'ingetin-cadangan-' + todayS() + '.json', false); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ingetin-cadangan-' + todayS() + '.json'; document.body.appendChild(a); a.click(); a.remove();
   }
@@ -3334,11 +3334,14 @@ const CHG = {
     const f = el.files && el.files[0]; if (!f) return;
     try {
       const j = JSON.parse(await f.text()); if (j.app !== 'ingetin') throw new Error('Bukan file cadangan Ingetin');
-      if (!(await confirmBox(`Impor ${j.people.length} teman, ${j.events.length} acara, ${j.notes.length} catatan? Data dengan ID yang sama akan ditimpa.`, 'Impor'))) return;
+      const people = j.people || [], events = j.events || [], notes = j.notes || [], tasks = Array.isArray(j.tasks) ? j.tasks : [];
+      if (!(await confirmBox(`Impor ${people.length} teman, ${events.length} acara, ${notes.length} catatan, ${tasks.length} tugas? Data dengan ID yang sama akan ditimpa.`, 'Impor'))) return;
       const me = myId();
-      for (const p of j.people) await save('people', { ...p, owner_id: me, linked_user_id: S.mode === 'cloud' ? p.linked_user_id || null : p.linked_user_id || null });
-      for (const e of j.events) await save('events', { ...e, owner_id: me });
-      for (const n of j.notes) await save('notes', { ...n, owner_id: me });
+      for (const p of people) await save('people', { ...p, owner_id: me, linked_user_id: S.mode === 'cloud' ? p.linked_user_id || null : p.linked_user_id || null });
+      for (const e of events) await save('events', { ...e, owner_id: me });
+      for (const n of notes) await save('notes', { ...n, owner_id: me });
+      // tautan ke acara/grup yang tidak ada di perangkat ini dikosongkan supaya tugas tetap tersimpan
+      for (const t of tasks) await save('tasks', { ...t, owner_id: me, event_id: t.event_id && S.data.events.some((e) => e.id === t.event_id) ? t.event_id : null, group_id: t.group_id && (S.data.groups || []).some((g) => g.id === t.group_id) ? t.group_id : null });
       toast('Cadangan berhasil diimpor');
     } catch (err) { toast('Gagal impor: ' + err.message); }
     el.value = '';
